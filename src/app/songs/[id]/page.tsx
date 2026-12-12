@@ -1,0 +1,74 @@
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { createClient } from "@/lib/supabase/server";
+import SongEditor from "@/components/SongEditor";
+import AudioPanel from "@/components/AudioPanel";
+import { MUSIC_MODELS } from "@/lib/music";
+import type { SongRow } from "@/lib/types";
+
+async function SongView({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const supabase = await createClient();
+  const { data: song } = await supabase.from("songs").select("*").eq("id", id).single<SongRow>();
+  if (!song) notFound();
+
+  const models = Object.entries(MUSIC_MODELS).map(([id, m]) => ({ id, label: m.label, note: m.note }));
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+      <SongEditor initial={song} />
+      <div className="space-y-6">
+        <AudioPanel songId={song.id} models={models} />
+        {song.music_style && (
+          <div className="card text-sm">
+            <h2 className="font-semibold text-maroon">Music design</h2>
+            <p className="mt-2"><b>{song.music_style.genre}</b> · {Math.round(song.music_style.tempo_bpm)} BPM</p>
+            <p className="mt-1 text-ink/70">{song.music_style.instruments.join(", ")}</p>
+            <p className="mt-1 text-ink/70">Vocals: {song.music_style.vocal}</p>
+            <p className="mt-2 text-ink/60">{song.music_style.description}</p>
+          </div>
+        )}
+        {song.critique && (
+          <div className="card text-sm">
+            <h2 className="font-semibold text-maroon">Music director&apos;s review (before polish)</h2>
+            <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1">
+              {Object.entries(song.critique.scores).map(([k, v]) => (
+                <li key={k} className="flex justify-between">
+                  <span className="text-ink/70">{k.replace(/_/g, " ")}</span>
+                  <b>{v}/10</b>
+                </li>
+              ))}
+            </ul>
+            {song.critique.sounds_like_existing_song && (
+              <p className="mt-2 rounded bg-amber-50 p-2 text-amber-800">
+                Similarity flagged and rewritten: {song.critique.similarity_note}
+              </p>
+            )}
+            <p className="mt-2 text-ink/60">{song.critique.overall_note}</p>
+          </div>
+        )}
+        {song.hook_options && (
+          <div className="card text-sm">
+            <h2 className="font-semibold text-maroon">Hook options considered</h2>
+            <ul className="mt-2 space-y-2">
+              {song.hook_options.map((h, i) => (
+                <li key={i}>
+                  <p className="font-telugu font-semibold">{h.telugu}</p>
+                  <p className="text-xs text-ink/60">{h.roman} — {h.why}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function SongPage(props: PageProps<"/songs/[id]">) {
+  return (
+    <Suspense fallback={<div className="card animate-pulse text-ink/50">Loading song…</div>}>
+      <SongView params={props.params} />
+    </Suspense>
+  );
+}

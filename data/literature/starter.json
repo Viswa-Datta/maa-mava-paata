@@ -1,0 +1,56 @@
+[
+  {
+    "slug": "vemana-uppu-kappurambu",
+    "author": "Vemana",
+    "work": "Vemana Shatakam",
+    "title": "ఉప్పు కప్పురంబు",
+    "text": "ఉప్పు కప్పురంబు నొక్క పోలికనుండు\nచూడ చూడ రుచుల జాడ వేరు\nపురుషులందు పుణ్య పురుషులు వేరయా\nవిశ్వదాభిరామ వినుర వేమ",
+    "notes": "Salt and camphor look alike, but taste reveals the difference; likewise among people, the truly virtuous stand apart. Themes: appearance vs. essence, true character.",
+    "themes": ["character", "truth", "wisdom"]
+  },
+  {
+    "slug": "vemana-anaga-anaga",
+    "author": "Vemana",
+    "work": "Vemana Shatakam",
+    "title": "అనగ ననగ రాగ",
+    "text": "అనగ ననగ రాగ మతిశయిల్లుచు నుండు\nతినగ తినగ వేము తియ్యనుండు\nసాధనమున పనులు సమకూరు ధరలోన\nవిశ్వదాభిరామ వినుర వేమ",
+    "notes": "A raga grows richer the more it is sung; even neem turns sweet with eating; on earth, practice makes every task succeed. Themes: perseverance, practice, music.",
+    "themes": ["perseverance", "music", "effort"]
+  },
+  {
+    "slug": "vemana-atma-shuddhi",
+    "author": "Vemana",
+    "work": "Vemana Shatakam",
+    "title": "ఆత్మ శుద్ధి లేని",
+    "text": "ఆత్మ శుద్ధి లేని ఆచారమదియేల\nభాండ శుద్ధి లేని పాకమేల\nచిత్త శుద్ధి లేని శివపూజలేలరా\nవిశ్వదాభిరామ వినుర వేమ",
+    "notes": "What use is ritual without a pure soul, cooking in an unclean pot, or worship without a sincere mind? Themes: sincerity, inner purity over show.",
+    "themes": ["sincerity", "devotion", "honesty"]
+  },
+  {
+    "slug": "annamayya-adivo-alladivo",
+    "author": "Annamacharya",
+    "work": "Sankeertanas",
+    "title": "అదివో అల్లదివో",
+    "text": "అదివో అల్లదివో శ్రీహరివాసము\nపదివేల శేషుల పడగల మయము",
+    "notes": "Look, there it is — the abode of Sri Hari (the Tirumala hills), made of the hoods of ten thousand divine serpents. Themes: pointing in wonder, sacred hills, joyful devotion. (Pallavi only.)",
+    "themes": ["devotion", "wonder", "hills", "Tirumala"]
+  },
+  {
+    "slug": "annamayya-brahmamokkate",
+    "author": "Annamacharya",
+    "work": "Sankeertanas",
+    "title": "బ్రహ్మమొక్కటే",
+    "text": "బ్రహ్మమొక్కటే పరబ్రహ్మమొక్కటే",
+    "notes": "The Supreme is one and the same for everyone — king or servant, rich or poor. Themes: equality, oneness, unity of all people. (Pallavi only.)",
+    "themes": ["equality", "unity", "devotion"]
+  },
+  {
+    "slug": "tyagaraja-endaro",
+    "author": "Tyagaraja",
+    "work": "Pancharatna Kritis",
+    "title": "ఎందరో మహానుభావులు",
+    "text": "ఎందరో మహానుభావులు అందరికీ వందనములు",
+    "notes": "There are so many great souls — salutations to all of them. Themes: humility, gratitude, honoring elders and masters. (Pallavi only.)",
+    "themes": ["gratitude", "humility", "respect"]
+  }
+]
