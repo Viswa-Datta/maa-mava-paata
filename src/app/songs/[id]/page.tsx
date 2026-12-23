@@ -22,16 +22,27 @@ async function SongView({ params }: { params: Promise<{ id: string }> }) {
         {song.concept?.story_spine && (
           <div className="card text-sm">
             <h2 className="font-semibold text-maroon">The story</h2>
-            <p className="mt-2 text-ink/70">{song.concept.story_spine}</p>
-            {song.concept.section_plan?.length ? (
-              <ol className="mt-3 space-y-1.5">
-                {song.concept.section_plan.map((p, i) => (
-                  <li key={i} className="text-ink/70">
-                    <b className="text-maroon">{p.section_id}</b> — {p.what_happens}
-                    <span className="text-ink/45"> ({p.emotion})</span>
+            {song.concept.scene_telugu && <p className="font-telugu mt-2 leading-relaxed">{song.concept.scene_telugu}</p>}
+            <p className="mt-2 text-ink/60">{song.concept.story_spine}</p>
+          </div>
+        )}
+        {song.critique?.checked !== undefined && (
+          <div className="card text-sm">
+            <h2 className="font-semibold text-maroon">What a fresh reader understood</h2>
+            {song.critique.checked ? (
+              <p className="mt-2 text-ink/70">{song.critique.reader_summary}</p>
+            ) : (
+              <p className="mt-2 text-ink/70">This song wasn&apos;t checked because Gemini was busy. Read it through before paying for audio.</p>
+            )}
+            {song.critique.open_problems?.length ? (
+              <ul className="mt-3 space-y-2">
+                {song.critique.open_problems.map((p, i) => (
+                  <li key={i} className="rounded bg-amber-50 p-2 text-amber-900">
+                    <span className="font-telugu">{p.line}</span>
+                    <span className="block text-xs">{p.problem}</span>
                   </li>
                 ))}
-              </ol>
+              </ul>
             ) : null}
           </div>
         )}
@@ -44,46 +55,13 @@ async function SongView({ params }: { params: Promise<{ id: string }> }) {
             <p className="mt-2 text-ink/60">{song.music_style.description}</p>
           </div>
         )}
-        {(song.concept?.modern_details?.length || song.concept?.trends_used?.length) ? (
+        {song.hook_options && song.hook_options.length > 1 && (
           <div className="card text-sm">
-            <h2 className="font-semibold text-maroon">Feels like now</h2>
-            {song.concept?.modern_details?.length ? (
-              <ul className="mt-2 list-disc space-y-0.5 pl-5 text-ink/70">
-                {song.concept.modern_details.map((d, i) => <li key={i}>{d}</li>)}
-              </ul>
-            ) : null}
-            {song.concept?.trends_used?.length ? (
-              <p className="mt-2 text-ink/60">This week&apos;s trends used: {song.concept.trends_used.join(", ")}</p>
-            ) : null}
-          </div>
-        ) : null}
-        {song.critique && (
-          <div className="card text-sm">
-            <h2 className="font-semibold text-maroon">Music director&apos;s review (before polish)</h2>
-            <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1">
-              {Object.entries(song.critique.scores).map(([k, v]) => (
-                <li key={k} className="flex justify-between">
-                  <span className="text-ink/70">{k.replace(/_/g, " ")}</span>
-                  <b>{v}/10</b>
-                </li>
-              ))}
-            </ul>
-            {song.critique.sounds_like_existing_song && (
-              <p className="mt-2 rounded bg-amber-50 p-2 text-amber-800">
-                Similarity flagged and rewritten: {song.critique.similarity_note}
-              </p>
-            )}
-            <p className="mt-2 text-ink/60">{song.critique.overall_note}</p>
-          </div>
-        )}
-        {song.hook_options && (
-          <div className="card text-sm">
-            <h2 className="font-semibold text-maroon">Hook options considered</h2>
-            <ul className="mt-2 space-y-2">
+            <h2 className="font-semibold text-maroon">Choruses you could have picked</h2>
+            <ul className="mt-2 space-y-3">
               {song.hook_options.map((h, i) => (
-                <li key={i}>
-                  <p className="font-telugu font-semibold">{h.telugu}</p>
-                  <p className="text-xs text-ink/60">{h.roman} — {h.why}</p>
+                <li key={i} className="font-telugu whitespace-pre-line">
+                  {"lines" in h ? h.lines.map((l) => l.telugu).join("\n") : h.telugu}
                 </li>
               ))}
             </ul>

@@ -70,6 +70,7 @@ For each line: singer (M, F or Both), Telugu, an easy romanization, and what the
   });
 
   onStep("reading");
+  let checked = true;
   const flat = set.choruses.flatMap((c, ci) => c.lines.map((l) => ({ ci, text: l.telugu })));
   const bad = new Set<number>();
   set.choruses.forEach((c, ci) => {
@@ -80,10 +81,11 @@ For each line: singer (M, F or Both), Telugu, an easy romanization, and what the
     const report = await readBack(flat.map((f) => f.text));
     for (const r of report.lines) if (!r.ok && flat[r.n - 1]) bad.add(flat[r.n - 1].ci);
   } catch (e) {
+    checked = false;
     console.warn("[song] chorus check skipped:", e instanceof Error ? e.message : e);
   }
   const good = set.choruses.filter((_, i) => !bad.has(i));
-  console.log(`[song] choruses: ${good.length} of ${set.choruses.length} passed the reader`);
+  if (checked) console.log(`[song] choruses: ${good.length} of ${set.choruses.length} passed the reader`);
   // Always leave a choice, best first.
   const rest = set.choruses.filter((_, i) => bad.has(i));
   return { scene: set.scene, choruses: [...good, ...rest].slice(0, Math.max(3, good.length)) };
@@ -161,6 +163,7 @@ For each line: singer (M, F or Both), Telugu, an easy romanization, and what the
   onStep("reading");
   let fixedCount = 0;
   let summary = "";
+  let checked = false;
   let open: { line: string; problem: string }[] = [];
   for (let round = 0; round < 2; round++) {
     const refs: Ref[] = [];
@@ -178,6 +181,7 @@ For each line: singer (M, F or Both), Telugu, an easy romanization, and what the
       console.warn("[song] reader skipped:", e instanceof Error ? e.message : e);
       break;
     }
+    checked = true;
     summary = report.what_the_song_says;
     const problems = new Map<number, string>();
     for (const r of report.lines) if (!r.ok && refs[r.n - 1]) problems.set(r.n - 1, r.problem || "doesn't make sense");
@@ -229,7 +233,7 @@ Language: ${LANGUAGE_RULE[brief.mix]}`,
   const musicStyle = await designMusic(brief, scene);
   return {
     lyrics: withSyllables(lyrics),
-    critique: { reader_summary: summary, open_problems: open, fixed_count: fixedCount },
+    critique: { checked, reader_summary: summary, open_problems: open, fixed_count: fixedCount },
     musicStyle,
   };
 }

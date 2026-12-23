@@ -3,21 +3,18 @@
 AI app that writes **original, catchy Telugu film-style songs** (1990s → today styles) and sings them.
 It blends in English/Hindi "bits" only where they sound good, like Telugu film songs do.
 
-No film lyrics or recordings are stored, used or copied. Catchiness comes from a songwriting **rulebook**
-(`src/lib/rulebook.ts`) and a 5-step writing pipeline.
+No film lyrics or recordings are stored, used or copied. 
 
 ## How a song is made
 
-1. **Concept**: central image, emotion arc, story beats, word palette
-2. **Hooks**: 5 pallavi hook options, scored (catchy / singable / repeatable / fresh); the best one wins
-3. **Draft**: full song (pallavi, charanams, optional rap bit), with Telugu script, romanization, syllable counts and meaning
-4. **Critique**: a strict "music director" scores rhyme, meter, singability and originality, and flags any line that sounds like an existing song
-5. **Revise**: fixes weak lines and designs the music (genre, BPM, instruments, vocals)
+1. **The moment**: the request is narrowed to one small scene (who sings, to whom, what just happened)
+2. **Choruses**: several 4-line choruses for that scene, each on a different idea. **You pick one or edit it.**
+3. **Verses**: written around your chorus; both verses share one tune
+4. **Fresh reader**: a separate pass sees only the Telugu, says what each line literally means, and flags anything a native speaker would frown at. Flagged lines are rewritten and read again
+5. **Music**: style brief for the singing model
 
-Before step 1, the lyricist gets **context that makes the song feel like now**:
-- a **modern-life palette** (`src/lib/modernLife.ts`): today's places, phone life, work and money, love, festivals and slang, picked to suit the brief and the chosen **lyric vibe** (Gen-Z / Millennial / Timeless)
-- the **trend radar** (`src/lib/trends.ts`): Gemini with Google Search finds what young Telugu people and the world are talking about this week. It's cached in `trend_snapshots` for 12 hours, and at most 1–2 trends are used per song.
-- optionally, imagery from **public-domain** Telugu literature (Annamayya, Vemana, Tyagaraja…) via vector search
+The writing brief is in `src/lib/songcraft.ts` and is short on purpose. The best way to improve it is to swap in example choruses and verses you wrote yourself.
+Try the writing without the website: `npm run try:song -- sad 1`
 
 Then you can edit lines, **regenerate one section**, and generate audio on **fal.ai** with
 MiniMax Music 2.6, Google Lyria 3 Pro or ElevenLabs Music, sending the lyrics in Telugu script or romanized. Compare the takes.
@@ -51,7 +48,8 @@ so poets like Sri Sri are still protected. Check every passage against a reliabl
 `AUDIO_DAILY_LIMIT` (default 10) caps audio generations per user per 24 hours.
 
 ## Key files
-- `src/lib/rulebook.ts`: songwriting rules, instrument/era sound maps, code-mix rules (tune this file to improve the app's taste)
-- `src/lib/pipeline.ts`: the 5-step Gemini pipeline and section rewrite
+- `src/lib/songcraft.ts`: the lyricist's brief, examples, language rules and syllable checks
+- `src/lib/rulebook.ts`: instrument and era sound maps
+- `src/lib/pipeline.ts`: the Gemini writing steps and section rewrite
 - `src/lib/music.ts`: fal.ai model adapters (prompt, lyrics tags, ElevenLabs composition plan)
 - `src/app/api/songs/*`: streaming create, edit, regenerate, audio takes + polling

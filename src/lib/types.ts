@@ -56,7 +56,6 @@ export type Brief = z.infer<typeof BriefSchema>;
 export type Concept = {
   story_spine?: string;
   scene_telugu?: string;
-  written_by?: string;
 };
 
 /** Older songs only: short hook ideas. */
@@ -132,6 +131,7 @@ export type Lyrics = z.infer<typeof LyricsSchema>;
 
 /** The reader's report. Songs from before this version hold self-scores instead, which are ignored. */
 export type Critique = {
+  checked?: boolean;
   reader_summary?: string;
   open_problems?: { line: string; problem: string }[];
   fixed_count?: number;
@@ -155,7 +155,7 @@ export type SongRow = {
   title: string;
   brief: Brief;
   concept: Concept | null;
-  hook_options: Hook[] | null;
+  hook_options: (Hook | Chorus)[] | null;
   lyrics: Lyrics;
   critique: Critique | null;
   music_style: MusicStyle | null;
