@@ -42,15 +42,15 @@ const MODEL_CHAIN = [
  * Stronger models for the actual songwriting, tried before MODEL_CHAIN. All have a free
  * tier. Override with GEMINI_WRITER_MODELS (comma-separated).
  */
-export const WRITER_MODELS = (process.env.GEMINI_WRITER_MODELS || "gemini-helium,gemini-4-hydrogen,gemini-3.8-flash")
+export const WRITER_MODELS = (process.env.GEMINI_WRITER_MODELS || "gemini-4-hydrogen,gemini-helium,gemini-3.8-flash")
   .split(",")
   .map((m) => m.trim())
   .filter(Boolean);
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Max time for one Gemini request before giving up on it (default 120s). */
-const TIMEOUT_MS = Number(process.env.GEMINI_TIMEOUT_MS || 120_000);
+/** Max time for one Gemini request before giving up on it (default 75s). */
+const TIMEOUT_MS = Number(process.env.GEMINI_TIMEOUT_MS || 75_000);
 
 function isTimeout(e: unknown): boolean {
   const name = (e as { name?: string })?.name;
@@ -81,12 +81,14 @@ export async function generateJSON<T extends z.ZodType>(opts: {
   temperature?: number;
   /** Models to try first; MODEL_CHAIN stays as the safety net. */
   models?: string[];
+  /** Use only `models`: fail rather than fall back to a weaker one. */
+  only?: boolean;
 }): Promise<z.infer<T>> {
   const jsonSchema = cleanSchema(z.toJSONSchema(opts.schema));
   let lastErr: unknown;
   // The most useful error to show: a busy/limit error beats "model not found" from a backup.
   let mainErr: unknown;
-  const chain = [...(opts.models ?? []), ...MODEL_CHAIN].filter((m, i, all) => all.indexOf(m) === i);
+  const chain = [...(opts.models ?? []), ...(opts.only ? [] : MODEL_CHAIN)].filter((m, i, all) => all.indexOf(m) === i);
   for (const model of chain) {
     // Per model: up to 2 tries, for a busy model or bad JSON.
     for (let attempt = 0; attempt < 2; attempt++) {

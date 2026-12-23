@@ -24,6 +24,7 @@ const toLine = (l: DraftLine): Line => ({
 export async function readBack(lines: string[]) {
   return generateJSON({
     models: WRITER_MODELS,
+    only: true, // the light fallback models wave nonsense through, which is worse than no check
     system:
       "You are a native Telugu speaker from Vijayawada and a strict proofreader. You read exactly what is written and never guess what the writer meant.",
     temperature: 0.1,

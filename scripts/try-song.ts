@@ -16,7 +16,7 @@ async function main(){
  const set=await writeChoruses(b,"",[],s=>console.log("..",s,el()));
  console.log("STORY:",set.scene.story_english,"\n",set.scene.story_telugu);
  set.choruses.forEach((c,i)=>console.log(`\n#${i+1} ${c.idea}\n`+c.lines.map(l=>`${l.singer}: ${l.telugu}  = ${l.meaning}`).join("\n")));
- const song=await writeSong(b,set.scene,set.choruses[0],s=>console.log("..",s,el()));
+ const song=await writeSong(b,set.scene,set.choruses[Number(process.argv[3] ?? 1) - 1],s=>console.log("..",s,el()));
  console.log("\nTITLE",song.lyrics.title,song.lyrics.arrangement.join(" "));
  song.lyrics.sections.forEach(s=>console.log(`[${s.id}]\n`+s.lines.map(l=>`${l.telugu} {${l.syllables}} = ${l.meaning}`).join("\n")));
  console.log(JSON.stringify(song.critique,null,1),JSON.stringify(song.musicStyle),el());
