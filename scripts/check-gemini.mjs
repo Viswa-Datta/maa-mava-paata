@@ -12,7 +12,7 @@ const ai = new GoogleGenAI({ apiKey: key });
 
 const chain = [
   process.env.GEMINI_MODEL || "gemini-3.5-flash",
-  ...(process.env.GEMINI_FALLBACK_MODELS || "gemini-3.5-flash-lite,gemini-flash-latest").split(","),
+  ...(process.env.GEMINI_FALLBACK_MODELS || "gemini-3.5-flash-lite,gemini-3.7-flash,gemini-3.6-flash").split(","),
 ]
   .map((m) => m.trim())
   .filter((m, i, a) => m && a.indexOf(m) === i);

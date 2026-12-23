@@ -32,7 +32,7 @@ function cleanSchema(node: unknown): unknown {
  */
 const MODEL_CHAIN = [
   TEXT_MODEL,
-  ...(process.env.GEMINI_FALLBACK_MODELS || "gemini-3.5-flash-lite,gemini-flash-latest")
+  ...(process.env.GEMINI_FALLBACK_MODELS || "gemini-3.5-flash-lite,gemini-3.7-flash,gemini-3.6-flash")
     .split(",")
     .map((m) => m.trim())
     .filter(Boolean),
