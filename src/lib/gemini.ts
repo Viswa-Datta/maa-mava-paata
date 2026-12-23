@@ -32,7 +32,7 @@ function cleanSchema(node: unknown): unknown {
  */
 const MODEL_CHAIN = [
   TEXT_MODEL,
-  ...(process.env.GEMINI_FALLBACK_MODELS || "gemini-flash-latest,gemini-2.5-flash")
+  ...(process.env.GEMINI_FALLBACK_MODELS || "gemini-3.5-flash-lite,gemini-flash-latest")
     .split(",")
     .map((m) => m.trim())
     .filter(Boolean),
@@ -64,6 +64,8 @@ export async function generateJSON<T extends z.ZodType>(opts: {
 }): Promise<z.infer<T>> {
   const jsonSchema = cleanSchema(z.toJSONSchema(opts.schema));
   let lastErr: unknown;
+  // The most useful error to show: a busy/limit error beats "model not found" from a backup.
+  let mainErr: unknown;
   for (const model of MODEL_CHAIN) {
     // Per model: up to 3 tries with backoff for busy/rate-limit, 1 extra for bad JSON.
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -82,7 +84,11 @@ export async function generateJSON<T extends z.ZodType>(opts: {
       } catch (e) {
         lastErr = e;
         const s = statusOf(e);
-        if (s === 404 || s === 400) break; // model missing/unsupported → next model
+        if (s !== 404 && s !== 400 && mainErr === undefined) mainErr = e;
+        if (s === 404 || s === 400) {
+          console.warn(`[gemini] model ${model} unavailable, trying next`);
+          break; // model missing/unsupported → next model
+        }
         if (s === 401 || s === 403) throw new Error(friendly(e)); // key problem: don't retry
         if (s === 503 || s === 429 || s === 500) {
           if (attempt < 2) await sleep(1500 * (attempt + 1) + Math.random() * 500);
@@ -92,7 +98,7 @@ export async function generateJSON<T extends z.ZodType>(opts: {
       }
     }
   }
-  throw new Error(friendly(lastErr));
+  throw new Error(friendly(mainErr ?? lastErr));
 }
 
 export async function embed(text: string): Promise<number[]> {
