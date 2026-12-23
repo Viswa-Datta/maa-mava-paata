@@ -86,7 +86,8 @@ export default function CreateForm() {
           if (!line) continue;
           const ev = JSON.parse(line);
           if (ev.type === "step") {
-            if (prev) setDone((d) => [...d, prev!]);
+            const finished = prev;
+            if (finished) setDone((d) => [...d, finished]);
             prev = ev.step;
             setCurrent(ev.step);
             if (ev.hooks) setHooks(ev.hooks);

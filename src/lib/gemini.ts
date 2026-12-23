@@ -25,7 +25,37 @@ function cleanSchema(node: unknown): unknown {
   return node;
 }
 
-/** Ask Gemini for JSON matching a zod schema; validates and retries once. */
+/**
+ * Models tried in order. When one is overloaded (503), rate-limited (429) or
+ * unavailable (404), the next one is used. Override with GEMINI_FALLBACK_MODELS
+ * (comma-separated).
+ */
+const MODEL_CHAIN = [
+  TEXT_MODEL,
+  ...(process.env.GEMINI_FALLBACK_MODELS || "gemini-flash-latest,gemini-2.5-flash")
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean),
+].filter((m, i, all) => all.indexOf(m) === i);
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function statusOf(e: unknown): number | undefined {
+  const s = (e as { status?: unknown })?.status;
+  if (typeof s === "number") return s;
+  const m = String(e).match(/"code":\s*(\d{3})/);
+  return m ? Number(m[1]) : undefined;
+}
+
+function friendly(e: unknown): string {
+  const s = statusOf(e);
+  if (s === 503) return "Gemini is overloaded right now (all models busy). Please try again in a minute.";
+  if (s === 429) return "Gemini rate limit reached (free-tier quota). Wait a minute or check your quota in AI Studio.";
+  if (s === 403) return "Gemini refused the API key (403). Check GEMINI_API_KEY and that its project is active.";
+  return `Gemini request failed: ${String(e)}`;
+}
+
+/** Ask Gemini for JSON matching a zod schema. Retries busy models, then falls back. */
 export async function generateJSON<T extends z.ZodType>(opts: {
   system: string;
   prompt: string;
@@ -34,25 +64,35 @@ export async function generateJSON<T extends z.ZodType>(opts: {
 }): Promise<z.infer<T>> {
   const jsonSchema = cleanSchema(z.toJSONSchema(opts.schema));
   let lastErr: unknown;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const res = await ai().models.generateContent({
-        model: TEXT_MODEL,
-        contents: opts.prompt,
-        config: {
-          systemInstruction: opts.system,
-          temperature: opts.temperature ?? 0.9,
-          responseMimeType: "application/json",
-          responseJsonSchema: jsonSchema,
-        },
-      });
-      const text = res.text ?? "";
-      return opts.schema.parse(JSON.parse(text));
-    } catch (e) {
-      lastErr = e;
+  for (const model of MODEL_CHAIN) {
+    // Per model: up to 3 tries with backoff for busy/rate-limit, 1 extra for bad JSON.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const res = await ai().models.generateContent({
+          model,
+          contents: opts.prompt,
+          config: {
+            systemInstruction: opts.system,
+            temperature: opts.temperature ?? 0.9,
+            responseMimeType: "application/json",
+            responseJsonSchema: jsonSchema,
+          },
+        });
+        return opts.schema.parse(JSON.parse(res.text ?? ""));
+      } catch (e) {
+        lastErr = e;
+        const s = statusOf(e);
+        if (s === 404 || s === 400) break; // model missing/unsupported → next model
+        if (s === 401 || s === 403) throw new Error(friendly(e)); // key problem: don't retry
+        if (s === 503 || s === 429 || s === 500) {
+          if (attempt < 2) await sleep(1500 * (attempt + 1) + Math.random() * 500);
+          continue;
+        }
+        if (attempt >= 1) break; // invalid JSON twice → try next model
+      }
     }
   }
-  throw new Error(`Gemini JSON generation failed: ${String(lastErr)}`);
+  throw new Error(friendly(lastErr));
 }
 
 export async function embed(text: string): Promise<number[]> {
