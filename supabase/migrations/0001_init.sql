@@ -1,7 +1,7 @@
 -- Maa Mava Paata: initial schema
 -- Run this in the Supabase SQL editor (or with `supabase db push`).
 
-create extension if not exists vector;
+create extension if not exists vector with schema extensions;
 
 -- ---------------------------------------------------------------
 -- Songs: one row per song (brief, lyrics, critique, music style)
@@ -64,7 +64,7 @@ create table if not exists public.literature (
   text text not null,
   notes text,                      -- meaning / themes in English
   themes text[] default '{}',
-  embedding vector(768)
+  embedding extensions.vector(768)
 );
 
 alter table public.literature enable row level security;
@@ -72,11 +72,12 @@ create policy "literature: signed-in read" on public.literature
   for select using (auth.role() = 'authenticated');
 
 create or replace function public.match_literature(
-  query_embedding vector(768),
+  query_embedding extensions.vector(768),
   match_count int default 3
 )
 returns table (id bigint, author text, work text, title text, text text, notes text, similarity float)
 language sql stable
+set search_path = public, extensions
 as $$
   select l.id, l.author, l.work, l.title, l.text, l.notes,
          1 - (l.embedding <=> query_embedding) as similarity
@@ -97,5 +98,7 @@ create policy "songs bucket: owner read" on storage.objects for select
   using (bucket_id = 'songs' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "songs bucket: owner write" on storage.objects for insert
   with check (bucket_id = 'songs' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "songs bucket: owner update" on storage.objects for update
+  using (bucket_id = 'songs' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "songs bucket: owner delete" on storage.objects for delete
   using (bucket_id = 'songs' and (storage.foldername(name))[1] = auth.uid()::text);
