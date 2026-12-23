@@ -14,7 +14,10 @@ No film lyrics or recordings are stored, used or copied. Catchiness comes from a
 4. **Critique**: a strict "music director" scores rhyme, meter, singability and originality, and flags any line that sounds like an existing song
 5. **Revise**: fixes weak lines and designs the music (genre, BPM, instruments, vocals)
 
-Optional: before step 1, imagery is pulled from **public-domain** Telugu literature (Annamayya, Vemana, Tyagaraja…) using vector search.
+Before step 1, the lyricist gets **context that makes the song feel like now**:
+- a **modern-life palette** (`src/lib/modernLife.ts`): today's places, phone life, work and money, love, festivals and slang, picked to suit the brief and the chosen **lyric vibe** (Gen-Z / Millennial / Timeless)
+- the **trend radar** (`src/lib/trends.ts`): Gemini with Google Search finds what young Telugu people and the world are talking about this week. It's cached in `trend_snapshots` for 12 hours, and at most 1–2 trends are used per song.
+- optionally, imagery from **public-domain** Telugu literature (Annamayya, Vemana, Tyagaraja…) via vector search
 
 Then you can edit lines, **regenerate one section**, and generate audio on **fal.ai** with
 MiniMax Music 2.6, Google Lyria 3 Pro or ElevenLabs Music, sending the lyrics in Telugu script or romanized. Compare the takes.
@@ -24,7 +27,7 @@ Next.js 16 (App Router) · Supabase (auth, Postgres + pgvector, Storage) · Goog
 
 ## Setup (about 15 minutes)
 
-1. **Supabase**: create a project (the free tier is fine). In the **SQL editor**, run `supabase/migrations/0001_init.sql`.
+1. **Supabase**: create a project (the free tier is fine). In the **SQL editor**, run every file in `supabase/migrations/` in order.
    Under Authentication → URL Configuration, add `http://localhost:3000/auth/callback` and your Vercel URL + `/auth/callback`.
 2. **Keys**: `cp .env.example .env.local` and fill in:
    - Supabase URL, anon key and service-role key (Project Settings → API)

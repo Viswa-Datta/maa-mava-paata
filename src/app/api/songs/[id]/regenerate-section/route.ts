@@ -1,6 +1,6 @@
 import { requireUser } from "@/lib/supabase/server";
 import { rewriteSection } from "@/lib/pipeline";
-import type { SongRow } from "@/lib/types";
+import { BriefSchema, type SongRow } from "@/lib/types";
 import { z } from "zod";
 
 export const maxDuration = 120;
@@ -22,7 +22,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/songs/[id]/rege
 
   try {
     const section = await rewriteSection({
-      brief: song.brief,
+      brief: BriefSchema.parse(song.brief), // fills defaults for songs made before new fields
       lyrics: song.lyrics,
       sectionId: parsed.data.sectionId,
       instruction: parsed.data.instruction,

@@ -1,5 +1,6 @@
 import type { Brief } from "./types";
 import { ERAS, MIX_LEVELS, SINGERS, SITUATIONS } from "./types";
+import { LYRIC_VIBES } from "./modernLife";
 
 /**
  * The songwriting rulebook. This is the "taste" of the app: craft rules that make
@@ -73,6 +74,19 @@ You write ORIGINAL, catchy, singable Telugu songs in the style of Telugu cinema
 - Specific beats generic: "నీ గాజుల సవ్వడి" beats "నీ అందం".
 - Every charanam needs at least one image the listener can see.
 - Emotion must build; the final pallavi should feel earned.
+
+## 9. Relatability (make it feel like NOW)
+- Unless the vibe is "timeless" or the song is devotional, the listener should think
+  "this is literally my life". Ground the song in today's specifics: phones and chats,
+  city commutes, jobs and money, festivals as people live them now, friends' banter.
+- Each charanam carries at least one concrete modern detail (a blue tick, the metro window,
+  first salary, a voice note) — fused with poetic imagery, not replacing it. The magic is
+  old-soul poetry meeting a modern moment.
+- Current trends are seasoning: at most 1–2 per song, only if they fit, written as a feeling
+  or image, never as a headline. Songs must still make sense a year from now.
+- Hooks can be built from modern speech rhythms (a phrase people actually text or say),
+  but must stay singable and original.
+- Avoid dated clichés unless used knowingly (pagers, letters by post, "computer age").
 `;
 
 /** Musical arrangement hints per situation (instruments, tempo, vocal). */
@@ -122,6 +136,7 @@ export function describeBrief(b: Brief): string {
     `Era vibe: ${ERAS[b.era]}`,
     `Language mix: ${MIX_LEVELS[b.mix]}`,
     `Singers: ${SINGERS[b.singers]}`,
+    `Lyric vibe (how modern the words feel): ${LYRIC_VIBES[b.lyricVibe]}`,
     `Theme / story: ${b.theme}`,
     b.mood ? `Mood: ${b.mood}` : "",
     b.notes ? `Extra notes from user: ${b.notes}` : "",

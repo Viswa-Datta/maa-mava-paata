@@ -2,6 +2,8 @@ import { requireUser } from "@/lib/supabase/server";
 import { BriefSchema } from "@/lib/types";
 import { runPipeline } from "@/lib/pipeline";
 import { findInspiration, formatInspiration } from "@/lib/literature";
+import { formatTrends, getTrends } from "@/lib/trends";
+import { modernPalette } from "@/lib/modernLife";
 
 export const maxDuration = 300;
 
@@ -25,13 +27,20 @@ export async function POST(req: Request) {
     async start(controller) {
       const send = (obj: unknown) => controller.enqueue(encoder.encode(JSON.stringify(obj) + "\n"));
       try {
-        let inspiration = "";
+        const parts: string[] = [modernPalette(brief)];
+        if (brief.useTrends && brief.lyricVibe !== "timeless") {
+          send({ type: "step", step: "trends" });
+          const trends = await getTrends(supabase);
+          parts.push(formatTrends(trends));
+          send({ type: "trends", count: trends.length });
+        }
         if (brief.useLiterature) {
           send({ type: "step", step: "literature" });
           const hits = await findInspiration(supabase, `${brief.theme} ${brief.mood}`);
-          inspiration = formatInspiration(hits);
+          parts.push(formatInspiration(hits));
           send({ type: "literature", hits: hits.map((h) => ({ author: h.author, title: h.title })) });
         }
+        const inspiration = parts.filter(Boolean).join("\n\n");
 
         const result = await runPipeline(brief, inspiration, (step, data) => {
           if (step === "draft" && data && typeof data === "object" && "hooks" in data) {

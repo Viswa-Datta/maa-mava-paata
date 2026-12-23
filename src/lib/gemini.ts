@@ -101,6 +101,43 @@ export async function generateJSON<T extends z.ZodType>(opts: {
   throw new Error(friendly(mainErr ?? lastErr));
 }
 
+/**
+ * Plain-text generation with Google Search grounding, so answers reflect what is
+ * happening now. Returns the text plus the web sources Gemini used.
+ */
+export async function generateGrounded(prompt: string): Promise<{ text: string; sources: { title: string; url: string }[] }> {
+  let lastErr: unknown;
+  let mainErr: unknown;
+  for (const model of MODEL_CHAIN) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await ai().models.generateContent({
+          model,
+          contents: prompt,
+          config: { tools: [{ googleSearch: {} }], temperature: 0.7 },
+        });
+        const chunks = res.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
+        const sources = chunks
+          .map((c) => ({ title: c.web?.title ?? "", url: c.web?.uri ?? "" }))
+          .filter((s) => s.url);
+        return { text: res.text ?? "", sources };
+      } catch (e) {
+        lastErr = e;
+        const s = statusOf(e);
+        if (s !== 404 && s !== 400 && mainErr === undefined) mainErr = e;
+        if (s === 404 || s === 400) break;
+        if (s === 401 || s === 403) throw new Error(friendly(e));
+        if (s === 503 || s === 429 || s === 500) {
+          if (attempt < 1) await sleep(2000);
+          continue;
+        }
+        break;
+      }
+    }
+  }
+  throw new Error(friendly(mainErr ?? lastErr));
+}
+
 export async function embed(text: string): Promise<number[]> {
   const res = await ai().models.embedContent({
     model: EMBED_MODEL,

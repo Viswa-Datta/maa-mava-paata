@@ -45,7 +45,9 @@ export const BriefSchema = z.object({
   theme: z.string().min(3).max(1500),
   mood: z.string().max(200).optional().default(""),
   notes: z.string().max(800).optional().default(""),
-  useLiterature: z.boolean().optional().default(true),
+  useLiterature: z.boolean().optional().default(false),
+  useTrends: z.boolean().optional().default(true),
+  lyricVibe: z.enum(["genz", "millennial", "timeless"]).optional().default("genz"),
 });
 export type Brief = z.infer<typeof BriefSchema>;
 
@@ -57,6 +59,8 @@ export const ConceptSchema = z.object({
   hook_idea: z.string(),
   story_beats: z.array(z.string()),
   vocabulary_palette: z.array(z.string()),
+  modern_details: z.array(z.string()),
+  trends_used: z.array(z.string()),
 });
 export type Concept = z.infer<typeof ConceptSchema>;
 
@@ -108,6 +112,7 @@ export const CritiqueSchema = z.object({
     theme_unity: z.number(),
     code_mix_placement: z.number(),
     originality: z.number(),
+    relatability: z.number(),
   }),
   sounds_like_existing_song: z.boolean(),
   similarity_note: z.string(),

@@ -1,11 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ERAS, MIX_LEVELS, SINGERS, SITUATIONS, type Brief, type Hook } from "@/lib/types";
+import { LYRIC_VIBES } from "@/lib/modernLife";
+import type { Trend } from "@/lib/trends";
 
-const STEP_ORDER = ["literature", "concept", "hooks", "draft", "critique", "revise"] as const;
+const STEP_ORDER = ["trends", "literature", "concept", "hooks", "draft", "critique", "revise"] as const;
 const STEP_TEXT: Record<(typeof STEP_ORDER)[number], string> = {
+  trends: "Checking what's happening this week",
   literature: "Looking through classical literature for imagery",
   concept: "Planning the song idea",
   hooks: "Writing 5 hook options",
@@ -16,7 +19,9 @@ const STEP_TEXT: Record<(typeof STEP_ORDER)[number], string> = {
 
 const EXAMPLES = [
   "Hero returns to his village for the jatara after 10 years; whole village dances with him",
-  "Girl teasing her bava during Sankranti while drawing muggulu at dawn",
+  "Two techies in Gachibowli falling for each other over late-night office cab rides",
+  "Guy waiting on blue ticks from his crush while the whole gang teases him",
+  "Telugu girl in the US, first Sankranti away from home, video-calling Amma",
   "Two friends on a Royal Enfield trip from Hyderabad to Araku, talking about dreams",
 ];
 
@@ -44,8 +49,26 @@ export default function CreateForm() {
     theme: "",
     mood: "",
     notes: "",
-    useLiterature: true,
+    useLiterature: false,
+    useTrends: true,
+    lyricVibe: "genz",
   });
+  const [trends, setTrends] = useState<Trend[] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/trends")
+      .then((r) => (r.ok ? r.json() : { trends: [] }))
+      .then((j) => {
+        if (!cancelled) setTrends(j.trends ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setTrends([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [running, setRunning] = useState(false);
   const [done, setDone] = useState<string[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
@@ -137,6 +160,7 @@ export default function CreateForm() {
           <Select label="Era vibe" value={brief.era} options={ERAS} onChange={(v) => set("era", v)} />
           <Select label="Language mix" value={brief.mix} options={MIX_LEVELS} onChange={(v) => set("mix", v)} />
           <Select label="Singers" value={brief.singers} options={SINGERS} onChange={(v) => set("singers", v)} />
+          <Select label="Lyric vibe" value={brief.lyricVibe} options={LYRIC_VIBES} onChange={(v) => set("lyricVibe", v)} />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
@@ -149,8 +173,12 @@ export default function CreateForm() {
           </div>
         </div>
         <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={brief.useTrends} onChange={(e) => set("useTrends", e.target.checked)} />
+          Add a touch of what&apos;s happening this week (trend radar)
+        </label>
+        <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={brief.useLiterature} onChange={(e) => set("useLiterature", e.target.checked)} />
-          Draw imagery from public-domain Telugu literature (Annamayya, Vemana, Tyagaraja…)
+          Also borrow classical imagery (Annamayya, Vemana, Tyagaraja…)
         </label>
         <button className="btn-primary w-full text-base" disabled={running || brief.theme.trim().length < 3}>
           {running ? "Writing your song…" : "Write my song"}
@@ -161,7 +189,11 @@ export default function CreateForm() {
       <aside className="card h-fit">
         <h2 className="font-semibold text-maroon">How it&apos;s written</h2>
         <ol className="mt-3 space-y-2 text-sm">
-          {STEP_ORDER.filter((s) => s !== "literature" || brief.useLiterature).map((s) => {
+          {STEP_ORDER.filter(
+            (s) =>
+              (s !== "literature" || brief.useLiterature) &&
+              (s !== "trends" || (brief.useTrends && brief.lyricVibe !== "timeless")),
+          ).map((s) => {
             const isDone = done.includes(s);
             const isNow = current === s && !isDone;
             return (
@@ -176,6 +208,28 @@ export default function CreateForm() {
             );
           })}
         </ol>
+        {trends && trends.length > 0 && (
+          <div className="mt-4 border-t border-maroon/10 pt-3">
+            <p className="label">This week&apos;s radar — click to use as a theme</p>
+            <ul className="mt-1 flex flex-wrap gap-1.5">
+              {trends.slice(0, 10).map((t, i) => (
+                <li key={i}>
+                  <button
+                    type="button"
+                    title={`${t.why_relatable} — ${t.song_image}`}
+                    onClick={() =>
+                      set("theme", brief.theme ? `${brief.theme}\nModern touch: ${t.title} (${t.song_image})` : `${t.title}: ${t.why_relatable}`)
+                    }
+                    className="rounded-full bg-cream px-2.5 py-1 text-xs text-maroon hover:bg-saffron/20"
+                  >
+                    {t.title}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {trends === null && <p className="mt-4 text-xs text-ink/40">Loading this week&apos;s trends…</p>}
         {hooks.length > 0 && (
           <div className="mt-4 border-t border-maroon/10 pt-3">
             <p className="label">Hook options (best first)</p>

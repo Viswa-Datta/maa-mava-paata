@@ -28,6 +28,19 @@ async function SongView({ params }: { params: Promise<{ id: string }> }) {
             <p className="mt-2 text-ink/60">{song.music_style.description}</p>
           </div>
         )}
+        {(song.concept?.modern_details?.length || song.concept?.trends_used?.length) ? (
+          <div className="card text-sm">
+            <h2 className="font-semibold text-maroon">Feels like now</h2>
+            {song.concept?.modern_details?.length ? (
+              <ul className="mt-2 list-disc space-y-0.5 pl-5 text-ink/70">
+                {song.concept.modern_details.map((d, i) => <li key={i}>{d}</li>)}
+              </ul>
+            ) : null}
+            {song.concept?.trends_used?.length ? (
+              <p className="mt-2 text-ink/60">This week&apos;s trends used: {song.concept.trends_used.join(", ")}</p>
+            ) : null}
+          </div>
+        ) : null}
         {song.critique && (
           <div className="card text-sm">
             <h2 className="font-semibold text-maroon">Music director&apos;s review (before polish)</h2>

@@ -1,5 +1,6 @@
 import { generateJSON } from "./gemini";
 import { MIX_RULE, RULEBOOK, describeBrief } from "./rulebook";
+import { modernPalette } from "./modernLife";
 import {
   ConceptSchema,
   CritiqueSchema,
@@ -59,7 +60,10 @@ ${inspiration}
 Return a concept: a working title (Telugu), ONE central image the whole song orbits,
 the emotion arc (start → end), the hook idea in English, 3–5 story beats
 (pallavi + each charanam), and a palette of 10–15 fresh Telugu words/phrases that fit
-the metaphor world (no clichés like plain "అందం", "ప్రేమ" unless paired freshly).`,
+the metaphor world (no clichés like plain "అందం", "ప్రేమ" unless paired freshly).
+Also list modern_details: 3–6 concrete present-day details the song will live in
+(empty if the vibe is timeless or devotional), and trends_used: the titles of any
+trend-radar items you chose (0–2; empty if none truly fit).`,
   });
 
   // 2. Hooks
@@ -90,6 +94,7 @@ Score each honestly 1–10 for catchy, singable, repeatable, fresh, and say why 
 
 Concept: ${JSON.stringify(concept)}
 Chosen hook (must appear in the pallavi, ideally as its first or last line): ${best.telugu} (${best.roman})
+Modern details to weave in (one or more per charanam): ${concept.modern_details.join("; ") || "none — keep it timeless"}
 ${briefText}
 ${mixRule}
 ${inspiration}
@@ -121,7 +126,7 @@ ${mixRule}
 Draft:
 ${JSON.stringify(draft)}
 
-Score 1–10 for each dimension. Set sounds_like_existing_song=true if ANY line or the hook
+Score 1–10 for each dimension (relatability = would today's listener feel "this is my life", judged against the lyric vibe). Set sounds_like_existing_song=true if ANY line or the hook
 closely resembles a known Telugu (or Hindi/Tamil) film song, and explain in similarity_note.
 List the weakest lines (up to 8) with section_id, 0-based line_index, the problem and a fix hint.`,
   });
@@ -178,6 +183,7 @@ ${JSON.stringify(opts.lyrics)}
 Brief:
 ${describeBrief(opts.brief)}
 Language-mix rule: ${MIX_RULE[opts.brief.mix]}
+${modernPalette(opts.brief)}
 
 Rewrite ONLY section "${target.id}" (${target.label}). Keep its id and type, keep a similar
 number of lines and syllable counts so it fits the same tune, keep rhyme with the rest of the song.
