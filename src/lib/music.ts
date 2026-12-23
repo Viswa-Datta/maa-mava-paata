@@ -59,11 +59,29 @@ export function lyricsAsTaggedText(lyrics: Lyrics, script: Script): string {
 export const INDIAN_VOICE =
   "South Indian Telugu film playback singers (Tollywood), native Telugu speakers from Andhra Pradesh and Telangana. " +
   "Authentic Indian vocal timbre and diction with Carnatic-style gamakas and meends, retroflex consonants (ట, డ, ణ) " +
-  "and long vowels sung the Telugu way. Not a Western, American or European pop voice; no English accent.";
+  "and long vowels sung the Telugu way. Not a Western, American or European pop voice; no foreign accent on the Telugu words.";
 
-export function stylePrompt(style: MusicStyle): string {
+/** Tells the singer how to pronounce mixed-language lyrics. */
+export function languageNote(lyrics: Lyrics, script: Script): string {
+  const all = lyrics.sections.flatMap((s) => s.lines.map((l) => l.telugu)).join(" ");
+  const hasEnglish = /[A-Za-z]{2,}/.test(all);
+  const hasHindi = /[\u0900-\u097F]/.test(all);
+  if (!hasEnglish && !hasHindi) return "";
+  if (script === "telugu") {
+    return [
+      "Language: mainly Telugu.",
+      hasEnglish ? "Words written in English (Latin) letters are English: sing them with clear, natural English pronunciation, not a Telugu accent." : "",
+      hasHindi ? "Words written in Devanagari are Hindi: sing them with natural Hindi pronunciation." : "",
+      "Everything in Telugu script is sung in native Telugu.",
+    ].filter(Boolean).join(" ");
+  }
+  return "Language: mainly Telugu with some English and Hindi words; sing English words with clear natural English pronunciation.";
+}
+
+export function stylePrompt(style: MusicStyle, langNote = ""): string {
   return [
     `Vocals: ${INDIAN_VOICE} ${style.vocal}.`,
+    langNote,
     `Genre: Telugu cinema song (Tollywood), ${style.genre}, Indian film music production.`,
     `${Math.round(style.tempo_bpm)} BPM.`,
     `Instruments: ${style.instruments.join(", ")}.`,
@@ -74,7 +92,7 @@ export function stylePrompt(style: MusicStyle): string {
 
 /** Builds the model-specific input. */
 export function buildInput(model: MusicModelId, lyrics: Lyrics, style: MusicStyle, script: Script) {
-  const prompt = stylePrompt(style);
+  const prompt = stylePrompt(style, languageNote(lyrics, script));
 
   if (model === "fal-ai/minimax-music/v2.6") {
     return {
@@ -118,6 +136,7 @@ export function buildInput(model: MusicModelId, lyrics: Lyrics, style: MusicStyl
         style.vocal,
         style.mood,
         ...style.instruments.slice(0, 6),
+        ...(languageNote(lyrics, script) ? ["English words sung with natural English pronunciation"] : []),
       ],
       negative_global_styles: ["Western pop vocal", "American accent", "European accent", "English accent on Telugu words", "low quality"],
       sections,

@@ -17,6 +17,22 @@ export default function SongEditor({ initial }: { initial: SongRow }) {
   const [instruction, setInstruction] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [fixing, setFixing] = useState(false);
+
+  async function fixSpellings() {
+    setFixing(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/songs/${song.id}/fix-scripts`, { method: "POST" });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error || "Fix failed");
+      setSong(j.song);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setFixing(false);
+    }
+  }
 
   const lyrics = song.lyrics;
   const byId = new Map(lyrics.sections.map((s) => [s.id, s]));
@@ -104,6 +120,16 @@ export default function SongEditor({ initial }: { initial: SongRow }) {
           <label className="ml-2 flex items-center gap-1">
             <input type="checkbox" checked={showMeaning} onChange={(e) => setShowMeaning(e.target.checked)} /> Meaning
           </label>
+          {song.brief.mix !== "pure" && (
+            <button
+              onClick={fixSpellings}
+              disabled={fixing}
+              className="btn-ghost"
+              title="Writes English words in English letters and Hindi words in Hindi letters, so the singer pronounces them correctly"
+            >
+              {fixing ? "Fixing…" : "Fix English/Hindi words"}
+            </button>
+          )}
           <button onClick={copyLyrics} className="btn-ghost ml-auto">{copied ? "Copied!" : "Copy lyrics"}</button>
           <button onClick={deleteSong} className="btn text-red-700 hover:bg-red-50">Delete</button>
         </div>

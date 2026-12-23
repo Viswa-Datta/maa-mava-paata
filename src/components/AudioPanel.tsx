@@ -97,7 +97,10 @@ export default function AudioPanel({ songId, models }: { songId: string; models:
             <button onClick={() => setScript("telugu")} className={script === "telugu" ? "btn-primary" : "btn-ghost"}>తెలుగు script</button>
             <button onClick={() => setScript("roman")} className={script === "roman" ? "btn-primary" : "btn-ghost"}>Romanized</button>
           </div>
-          <p className="mt-1 text-xs text-ink/60">Try both — some models pronounce Telugu better from one or the other.</p>
+          <p className="mt-1 text-xs text-ink/60">
+            Try both — some models pronounce Telugu better from one or the other. For songs with English or Hindi
+            words, use Telugu script: it keeps English words in English letters so they&apos;re sung in English.
+          </p>
         </div>
         <button onClick={generate} disabled={busy} className="btn-accent w-full">
           {busy ? "Starting…" : "Generate audio (paid)"}

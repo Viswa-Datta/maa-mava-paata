@@ -164,6 +164,34 @@ suitable for an AI music model (no artist or film names).`,
   };
 }
 
+/**
+ * Converts English/Hindi words that were written in Telugu script back into
+ * Latin / Devanagari, so the singer pronounces them correctly. Changes nothing else.
+ */
+export async function fixScripts(lyrics: Lyrics): Promise<Lyrics> {
+  const fixed = await generateJSON({
+    system:
+      "You are a meticulous Telugu lyrics editor. You only change the SCRIPT of non-Telugu words; you never change meaning, order, or any Telugu word.",
+    schema: LyricsSchema,
+    temperature: 0.1,
+    prompt: `In these song lyrics, find every English word written in Telugu script (e.g. బేబీ, లవ్, హార్ట్, డాన్స్, ఫీలింగ్)
+and rewrite it in normal English spelling (baby, love, heart, dance, feeling). Find every Hindi word written in Telugu
+script (e.g. జాన్, దిల్, ప్యార్) and rewrite it in Devanagari (जान, दिल, प्यार).
+Keep English words that are fully absorbed into everyday Telugu and said the Telugu way (బస్సు, ఫోను) unchanged.
+Do not change any Telugu word, punctuation, line order, section ids, labels, arrangement, syllables or meanings.
+In "roman", make sure English words use normal English spelling.
+
+Lyrics:
+${JSON.stringify(lyrics)}`,
+  });
+  // Safety: keep the original structure if the model changed it.
+  const sameShape =
+    fixed.sections.length === lyrics.sections.length &&
+    fixed.sections.every((s, i) => s.id === lyrics.sections[i].id && s.lines.length === lyrics.sections[i].lines.length);
+  if (!sameShape) throw new Error("Couldn't fix spellings safely — please try again.");
+  return { ...lyrics, sections: fixed.sections };
+}
+
 /** Rewrites one section, keeping the rest of the song in mind. */
 export async function rewriteSection(opts: {
   brief: Brief;
