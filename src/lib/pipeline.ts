@@ -1,182 +1,256 @@
-import { generateJSON } from "./gemini";
-import { MIX_RULE, RULEBOOK, describeBrief } from "./rulebook";
-import { modernPalette } from "./modernLife";
+import { generateJSON, WRITER_MODELS } from "./gemini";
+import { ERA_SOUND, SITUATION_SOUND } from "./rulebook";
 import {
-  ConceptSchema,
-  CritiqueSchema,
-  HooksSchema,
-  LyricsSchema,
-  RevisionSchema,
-  SectionRewriteSchema,
-  type Brief,
-  type Concept,
-  type Critique,
-  type Hook,
-  type Lyrics,
-  type MusicStyle,
-  type Section,
+  ARRANGEMENT, LANGUAGE_RULE, LYRICIST, copiesExample, countSyllables, hasRepeat, lyricBrief, tuneProblems, withSyllables,
+} from "./songcraft";
+import {
+  ChorusSetSchema, DraftLinesSchema, LyricsSchema, MusicStyleSchema, ReaderSchema, RepairSchema, VersesSchema,
+  type Brief, type Chorus, type ChorusSet, type Critique, type DraftLine, type Line, type Lyrics, type MusicStyle,
+  type Scene, type Section,
 } from "./types";
 
-export type PipelineStep = "concept" | "hooks" | "draft" | "critique" | "revise";
+const toLine = (l: DraftLine): Line => ({
+  telugu: l.telugu.trim(),
+  roman: l.roman.trim(),
+  syllables: countSyllables(l.telugu),
+  meaning: `(${l.singer}) ${l.meaning}`,
+});
 
-export const STEP_LABELS: Record<PipelineStep, string> = {
-  concept: "Planning the song idea",
-  hooks: "Writing 5 hook options and picking the catchiest",
-  draft: "Writing the full lyrics",
-  critique: "Checking rhyme, meter, singability, originality",
-  revise: "Polishing weak lines + designing the music",
-};
+/**
+ * Shows ONLY the Telugu to a fresh reader and asks what it says. The writer's own
+ * translations are never shown: they describe what was intended, not what was written,
+ * which is how nonsense lines used to pass review with 9/10.
+ */
+export async function readBack(lines: string[]) {
+  return generateJSON({
+    models: WRITER_MODELS,
+    only: true, // the light fallback models wave nonsense through, which is worse than no check
+    system:
+      "You are a native Telugu speaker from Vijayawada and a strict proofreader. You read exactly what is written and never guess what the writer meant.",
+    temperature: 0.1,
+    schema: ReaderSchema,
+    prompt: `Someone hands you these numbered song lines with no explanation.
 
-const hookScore = (h: Hook) => h.catchy * 1.4 + h.singable * 1.2 + h.repeatable + h.fresh;
+${lines.map((l, i) => `${i + 1}. ${l}`).join("\n")}
 
-export type PipelineResult = {
-  concept: Concept;
-  hooks: Hook[];
-  lyrics: Lyrics;
-  critique: Critique;
-  musicStyle: MusicStyle;
-};
+For every line give a literal English translation of only what is written. Set ok=false if a native speaker
+would frown at it: a word that doesn't exist, broken grammar, words side by side that make no sentence even with
+the next line, or a thing that has nothing to do with the rest. Repeated hook lines, playful or slangy talk, short
+exclamations and dropped pronouns are normal in songs: those are ok=true. Say the problem in a few words, or "".
+In what_the_song_says, tell in one or two sentences what is going on, only from these lines.`,
+  });
+}
 
-export async function runPipeline(
+// ---------------------------------------------------------------- 1. scene + choruses
+
+export async function writeChoruses(
   brief: Brief,
   inspiration: string,
-  onStep: (step: PipelineStep, data?: unknown) => void,
-): Promise<PipelineResult> {
-  const briefText = describeBrief(brief);
-  const mixRule = `Language-mix rule: ${MIX_RULE[brief.mix]}`;
-
-  // 1. Concept
-  onStep("concept");
-  const concept = await generateJSON({
-    system: RULEBOOK,
-    schema: ConceptSchema,
-    temperature: 1.0,
-    prompt: `Plan an original Telugu film-style song.
-
-${briefText}
-${mixRule}
+  avoid: string[],
+  onStep: (step: string) => void,
+): Promise<ChorusSet> {
+  onStep("choruses");
+  const set = await generateJSON({
+    models: WRITER_MODELS,
+    system: LYRICIST,
+    schema: ChorusSetSchema,
+    temperature: 1,
+    prompt: `${lyricBrief(brief)}
 ${inspiration}
 
-Return a concept: a working title (Telugu), ONE central image the whole song orbits,
-the emotion arc (start → end), the hook idea in English, 3–5 story beats
-(pallavi + each charanam), and a palette of 10–15 fresh Telugu words/phrases that fit
-the metaphor world (no clichés like plain "అందం", "ప్రేమ" unless paired freshly).
-Also give story_spine: 2–3 sentences of the full narrative (who, situation, what changes from
-first to last pallavi). Then section_plan: one entry per section in singing order (ids: "I"
-optional intro, "P" pallavi, "A" optional anupallavi, "C1", "C2", "R" optional rap, "O" optional
-outro) with its purpose, what_happens, emotion, key_image and link_from_previous (how it
-continues from the section before and leads into the next).
-Also list modern_details: 3–6 concrete present-day details the song will live in
-(empty if the vibe is timeless or devotional), and trends_used: the titles of any
-trend-radar items you chose (0–2; empty if none truly fit).`,
+First find the scene. The request may be general ("a party anthem"), so pick one small, specific moment inside it:
+who sings, to whom, what just happened, what they want right now. Tell it in 3-4 plain sentences, in English
+(story_english) and in the Telugu you would use telling a friend (story_telugu).
+
+Then write 5 choruses for that scene, each built on a DIFFERENT tiny idea or thing the singer might say.
+Each has 4 short lines (6-13 syllables), and the hook line or phrase returns at least twice inside it.
+Someone hearing it once should be able to sing it back.
+${avoid.length ? `The user already rejected these, so go somewhere different:\n${avoid.join("\n")}` : ""}
+For each line: singer (M, F or Both), Telugu, an easy romanization, and what the line literally means.`,
   });
 
-  // 2. Hooks
-  onStep("hooks", { concept });
-  const { hooks } = await generateJSON({
-    system: RULEBOOK,
-    schema: HooksSchema,
-    temperature: 1.1,
-    prompt: `Song concept: ${JSON.stringify(concept)}
-${briefText}
-${mixRule}
-
-Write 5 DIFFERENT pallavi hook options (2–6 words each, Telugu script, plus romanization).
-Use different techniques: vivid image, direct address, sound-play/onomatopoeia,
-surprising word pair, call-and-response. None may resemble a known film song hook.
-Score each honestly 1–10 for catchy, singable, repeatable, fresh, and say why in one line.`,
+  onStep("reading");
+  let checked = true;
+  const flat = set.choruses.flatMap((c, ci) => c.lines.map((l) => ({ ci, text: l.telugu })));
+  const bad = new Set<number>();
+  set.choruses.forEach((c, ci) => {
+    const t = c.lines.map((l) => l.telugu);
+    if (t.length < 3 || !hasRepeat(t) || t.some(copiesExample)) bad.add(ci);
   });
-  const ranked = [...hooks].sort((a, b) => hookScore(b) - hookScore(a));
-  const best = ranked[0];
+  try {
+    const report = await readBack(flat.map((f) => f.text));
+    for (const r of report.lines) if (!r.ok && flat[r.n - 1]) bad.add(flat[r.n - 1].ci);
+  } catch (e) {
+    checked = false;
+    console.warn("[song] chorus check skipped:", e instanceof Error ? e.message : e);
+  }
+  const good = set.choruses.filter((_, i) => !bad.has(i));
+  if (checked) console.log(`[song] choruses: ${good.length} of ${set.choruses.length} passed the reader`);
+  // Always leave a choice, best first.
+  const rest = set.choruses.filter((_, i) => bad.has(i));
+  return { scene: set.scene, choruses: [...good, ...rest].slice(0, Math.max(3, good.length)) };
+}
 
-  // 3. Draft
-  onStep("draft", { hooks: ranked });
-  const draft = await generateJSON({
-    system: RULEBOOK,
-    schema: LyricsSchema,
-    temperature: 0.95,
-    prompt: `Write the complete song. Follow the story spine and section plan EXACTLY: each section does its
-planned job, each line follows from the previous line, the recurring motif returns, and every
-charanam's last line leads back into the pallavi hook. Before finalizing, read the song top to
-bottom as one story; rewrite any line that feels random or could be swapped with another.
-
-Concept: ${JSON.stringify(concept)}
-Chosen hook (must appear in the pallavi, ideally as its first or last line): ${best.telugu} (${best.roman})
-Modern details to weave in (one or more per charanam): ${concept.modern_details.join("; ") || "none — keep it timeless"}
-${briefText}
-${mixRule}
-${inspiration}
-
-Output format:
-- sections: unique sections only, each with an id: "I" intro (optional), "P" pallavi,
-  "A" anupallavi (optional), "C1", "C2" charanams, "R" rap bit (only if mix is heavy and genre fits),
-  "O" outro (optional). Each has type, a short English label, and lines.
-- arrangement: the sung order using ids, e.g. ["P","C1","P","C2","P","O"]. Pallavi repeats here,
-  do not duplicate it in sections.
-- Every line: Telugu script, romanization, honest syllable count, short English meaning.
-- Singers: if duet, prefix lines with "(M)" / "(F)" / "(Both)" inside the English meaning, not in the lyric.`,
+/** Adds romanization and meaning to a chorus the user typed or edited. Never changes the words. */
+export async function annotateChorus(lines: string[]): Promise<DraftLine[]> {
+  const out = await generateJSON({
+    system: "You romanize and translate Telugu song lines. You never change the Telugu.",
+    schema: DraftLinesSchema,
+    temperature: 0.1,
+    prompt: `Return exactly ${lines.length} lines, in order, each with the Telugu unchanged, an easy romanization, a literal English meaning, and singer "Both".\n${lines.join("\n")}`,
   });
+  return lines.map((telugu, i) => ({
+    singer: "Both", telugu, roman: out.lines[i]?.roman ?? telugu, meaning: out.lines[i]?.meaning ?? "",
+  }));
+}
 
-  // 4. Critique
-  onStep("critique", { draft });
-  const critique = await generateJSON({
-    system:
-      RULEBOOK +
-      "\nYou are now the strict music director reviewing a lyricist's draft. Be demanding and specific.",
-    schema: CritiqueSchema,
-    temperature: 0.3,
-    prompt: `Review this draft against every rule in the rulebook and the brief.
+// ---------------------------------------------------------------- 2. the whole song
 
-Brief:
-${briefText}
-${mixRule}
+export type SongResult = { lyrics: Lyrics; critique: Critique; musicStyle: MusicStyle };
 
-Draft:
-${JSON.stringify(draft)}
+type Ref = { id: string; index: number };
 
-Score 1–10 for each dimension (relatability = would today's listener feel "this is my life", judged against the lyric vibe). Set sounds_like_existing_song=true if ANY line or the hook
-closely resembles a known Telugu (or Hindi/Tamil) film song, and explain in similarity_note.
-flow_coherence = does it tell ONE connected story, with each line following from the one before and
-each section doing a clear job? Be strict: any line that feels random, disconnected, rhyme-filler,
-or that breaks point of view must be listed as a weak line with problem starting "DISCONNECTED:".
-List the weakest lines (up to 10) with section_id, 0-based line_index, the problem and a fix hint.`,
-  });
+export async function writeSong(
+  brief: Brief,
+  scene: Scene,
+  chorus: Chorus,
+  onStep: (step: string) => void,
+): Promise<SongResult> {
+  const story = `The scene: ${scene.story_english}
+In Telugu: ${scene.story_telugu}
 
-  // 5. Revise + music design
-  onStep("revise", { critique });
-  const revision = await generateJSON({
-    system: RULEBOOK,
-    schema: RevisionSchema,
-    temperature: 0.8,
-    prompt: `Revise the song using the music director's notes. Keep what works (especially a strong hook),
-fix every weak line, replace anything that resembles an existing song, keep the same section ids.
-Fix every "DISCONNECTED" line first: rewrite it so it follows from the line before and leads into
-the next, inside the story spine. Then read the whole song once more as one continuous story.
-Story spine: ${concept.story_spine}
-Section plan: ${JSON.stringify(concept.section_plan)}
+The chorus is fixed:
+${chorus.lines.map((l) => l.telugu).join("\n")}`;
 
-Brief:
-${briefText}
-${mixRule}
+  onStep("verses");
+  const v = await generateJSON({
+    models: WRITER_MODELS,
+    system: LYRICIST,
+    schema: VersesSchema,
+    temperature: 0.9,
+    prompt: `${lyricBrief(brief)}
 
-Draft:
-${JSON.stringify(draft)}
+${story}
 
-Review notes:
-${JSON.stringify(critique)}
-
-Also design the music: genre, tempo_bpm, instruments (6–10, use Indian instruments where fitting),
-vocal description (gender, tone, written as Indian Telugu film playback singers, e.g. "soft melodious male Telugu playback voice and bright female Telugu playback voice"), mood, and a one-paragraph English production description
-suitable for an AI music model (no artist or film names).`,
+Write the rest of the song around this chorus.
+- verse1 (4 lines): how this moment came about. Show what they did, step by step.
+- lead_in (2 lines): the feeling rises and runs straight into the chorus. It is sung before both later choruses, so it must fit after either verse.
+- verse2 (4 lines): the NEXT thing that happens, with a small twist. Same tune as verse1, so line 1 has about as many syllables as line 1 of verse1, and so on.
+- ending (1-2 lines): the last word, using the hook.
+Keep who is speaking to whom the same all the way${brief.singers === "duet" ? "; when they trade lines, each line answers the one before" : ""}.
+Lines are 7-14 syllables. Don't repeat chorus lines inside the verses. Title: 1-3 words from the hook.
+For each line: singer (M, F or Both), Telugu, an easy romanization, and what the line literally means.`,
   });
 
-  return {
-    concept,
-    hooks: ranked,
-    lyrics: revision.lyrics,
-    critique,
-    musicStyle: revision.music_style,
+  const section = (id: string, type: Section["type"], label: string, lines: DraftLine[]): Section => ({
+    id, type, label, lines: lines.filter((l) => l.telugu.trim()).map(toLine),
+  });
+  let lyrics: Lyrics = {
+    title: v.title,
+    title_roman: v.title_roman,
+    sections: [
+      section("P", "pallavi", "Pallavi (chorus)", chorus.lines),
+      section("C1", "charanam", "Charanam 1", v.verse1),
+      section("A", "anupallavi", "Lead-in", v.lead_in),
+      section("C2", "charanam", "Charanam 2", v.verse2),
+      section("O", "outro", "Ending", v.ending),
+    ].filter((s) => s.lines.length),
+    arrangement: ARRANGEMENT,
   };
+  lyrics.arrangement = ARRANGEMENT.filter((id) => lyrics.sections.some((s) => s.id === id));
+
+  // Read it back cold, rewrite the lines that fail, read again.
+  onStep("reading");
+  let fixedCount = 0;
+  let summary = "";
+  let checked = false;
+  let open: { line: string; problem: string }[] = [];
+  for (let round = 0; round < 2; round++) {
+    const refs: Ref[] = [];
+    const text: string[] = [];
+    for (const id of ["P", "C1", "A", "C2", "O"]) {
+      lyrics.sections.find((s) => s.id === id)?.lines.forEach((l, index) => {
+        refs.push({ id, index });
+        text.push(l.telugu);
+      });
+    }
+    let report;
+    try {
+      report = await readBack(text);
+    } catch (e) {
+      console.warn("[song] reader skipped:", e instanceof Error ? e.message : e);
+      break;
+    }
+    checked = true;
+    summary = report.what_the_song_says;
+    const problems = new Map<number, string>();
+    for (const r of report.lines) if (!r.ok && refs[r.n - 1]) problems.set(r.n - 1, r.problem || "doesn't make sense");
+    const c1 = lyrics.sections.find((s) => s.id === "C1");
+    const c2 = lyrics.sections.find((s) => s.id === "C2");
+    if (c1 && c2) {
+      for (const t of tuneProblems(c1, c2)) {
+        const at = refs.findIndex((r) => r.id === t.id && r.index === t.index);
+        if (!problems.has(at)) problems.set(at, t.problem);
+      }
+    }
+    text.forEach((t, i) => copiesExample(t) && problems.set(i, "copied from an example; write a new line"));
+    open = [...problems].map(([i, problem]) => ({ line: text[i], problem }));
+    console.log(`[song] reader round ${round + 1}: ${problems.size} line(s) to fix`);
+    // The chorus is the user's choice, so it is reported but never rewritten.
+    const fixable = [...problems].filter(([i]) => refs[i].id !== "P");
+    if (!fixable.length || round === 1) break;
+
+    onStep("fixing");
+    const { fixes } = await generateJSON({
+      models: WRITER_MODELS,
+      system: LYRICIST,
+      schema: RepairSchema,
+      temperature: 0.7,
+      prompt: `${story}
+
+The song so far:
+${text.map((t, i) => `${i + 1}. [${refs[i].id}] ${t}`).join("\n")}
+
+A native reader stopped at these lines. Rewrite only them, as plain correct Telugu that continues from the line before
+and leads to the line after, with a similar number of syllables:
+${fixable.map(([i, p]) => `${i + 1}. ${p}`).join("\n")}
+
+Language: ${LANGUAGE_RULE[brief.mix]}`,
+    });
+    const allowed = new Set(fixable.map(([i]) => i));
+    const next = structuredClone(lyrics);
+    for (const f of fixes) {
+      const i = f.n - 1;
+      if (!allowed.has(i) || !f.telugu.trim()) continue;
+      next.sections.find((s) => s.id === refs[i].id)!.lines[refs[i].index] = toLine(f);
+      fixedCount++;
+    }
+    lyrics = next;
+    onStep("reading");
+  }
+
+  onStep("music");
+  const musicStyle = await designMusic(brief, scene);
+  return {
+    lyrics: withSyllables(lyrics),
+    critique: { checked, reader_summary: summary, open_problems: open, fixed_count: fixedCount },
+    musicStyle,
+  };
+}
+
+async function designMusic(brief: Brief, scene: Scene): Promise<MusicStyle> {
+  return generateJSON({
+    system: "You are a Telugu film music director briefing a band. Concrete and brief. Never name real artists, songs or films.",
+    schema: MusicStyleSchema,
+    temperature: 0.7,
+    prompt: `Scene: ${scene.story_english}
+Mood: ${brief.mood || "fits the scene"}. User's notes: ${brief.notes || "none"}
+Usual sound for this: ${SITUATION_SOUND[brief.situation]}; ${ERA_SOUND[brief.era]}
+
+Design the music: genre, tempo_bpm, 4-6 instruments, vocal (gender and tone), mood, and a description of 3 short
+sentences: the instrumental riff that opens the song, how the chorus melody moves (short singable phrases, long held
+last note), and how the verses differ from the chorus.`,
+  });
 }
 
 /**
@@ -210,34 +284,29 @@ ${JSON.stringify(lyrics)}`,
 /** Rewrites one section, keeping the rest of the song in mind. */
 export async function rewriteSection(opts: {
   brief: Brief;
-  concept?: Partial<Concept> | null;
+  story?: string;
   lyrics: Lyrics;
   sectionId: string;
   instruction?: string;
 }): Promise<Section> {
   const target = opts.lyrics.sections.find((s) => s.id === opts.sectionId);
   if (!target) throw new Error("Section not found");
-  const { section } = await generateJSON({
-    system: RULEBOOK,
-    schema: SectionRewriteSchema,
-    temperature: 1.0,
-    prompt: `Here is a full song:
-${JSON.stringify(opts.lyrics)}
+  const { lines } = await generateJSON({
+    models: WRITER_MODELS,
+    system: LYRICIST,
+    schema: DraftLinesSchema,
+    temperature: 1,
+    prompt: `${lyricBrief(opts.brief)}
+${opts.story ? `The scene: ${opts.story}` : ""}
 
-Brief:
-${describeBrief(opts.brief)}
-Language-mix rule: ${MIX_RULE[opts.brief.mix]}
-${modernPalette(opts.brief)}
-${opts.concept?.story_spine ? `Story spine: ${opts.concept.story_spine}` : ""}
-${opts.concept?.section_plan ? `Section plan: ${JSON.stringify(opts.concept.section_plan)}` : ""}
+The song:
+${opts.lyrics.sections.map((s) => `[${s.id} ${s.label}]\n${s.lines.map((l) => l.telugu).join("\n")}`).join("\n\n")}
 
-Rewrite ONLY section "${target.id}" (${target.label}). Keep its id and type, keep a similar
-number of lines and syllable counts so it fits the same tune, keep rhyme with the rest of the song.
-It must stay connected: continue the story from the section sung before it, lead into the one
-after it (charanams must lead back into the pallavi hook), keep the same point of view, metaphor
-world and recurring motif, and make every line follow from the one before.
-${target.type === "pallavi" ? "This is the pallavi: keep a strong, repeatable hook." : ""}
-${opts.instruction ? `User's instruction: ${opts.instruction}` : "Make it fresher and catchier."}`,
+Rewrite only [${target.id} ${target.label}], in ${target.lines.length} lines of about ${target.lines.map((l) => countSyllables(l.telugu)).join(", ")} syllables.
+It must continue what comes before it and lead into what comes after.
+${target.type === "pallavi" ? "This is the chorus: one tiny idea, and the hook line returns inside it." : ""}
+${opts.instruction ? `The user wants: ${opts.instruction}` : "Find a clearer, more memorable way to say it."}
+For each line: singer (M, F or Both), Telugu, an easy romanization, and what the line literally means.`,
   });
-  return { ...section, id: target.id, type: target.type };
+  return { ...target, lines: lines.map(toLine) };
 }

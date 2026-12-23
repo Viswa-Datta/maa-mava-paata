@@ -9,7 +9,8 @@
     "lint": "eslint",
     "seed:literature": "node --env-file=.env.local scripts/seed-literature.mjs",
     "typecheck": "tsc --noEmit",
-    "check:gemini": "node --env-file=.env.local scripts/check-gemini.mjs"
+    "check:gemini": "node --env-file=.env.local scripts/check-gemini.mjs",
+    "try:song": "node --env-file=.env.local --import tsx scripts/try-song.ts"
   },
   "dependencies": {
     "@fal-ai/client": "^1.11.0",
@@ -29,6 +30,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.16",
     "typescript": "^5"
   }
 }

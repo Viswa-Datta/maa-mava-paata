@@ -4,11 +4,11 @@ import type { Lyrics, MusicStyle, Section } from "./types";
 export const MUSIC_MODELS = {
   "fal-ai/minimax-music/v2.6": {
     label: "MiniMax Music 2.6",
-    note: "Your lyrics + style prompt, ~$0.15/song. Good first choice.",
+    note: "~$0.15/song. Takes the lyrics separately from the style. Start here.",
   },
   "fal-ai/lyria3/pro": {
     label: "Google Lyria 3 Pro",
-    note: "Up to ~3 min, lyrics passed inside the prompt, ~$0.08/song.",
+    note: "~$0.08/song. Telugu is not on its supported-language list (Hindi is), so expect more accent.",
   },
   "fal-ai/elevenlabs/music": {
     label: "ElevenLabs Music",
@@ -52,14 +52,16 @@ export function lyricsAsTaggedText(lyrics: Lyrics, script: Script): string {
     .join("\n\n");
 }
 
-/**
- * The voice description goes FIRST: music models weight the start of the prompt most,
- * and without it they default to a Western pop voice singing Telugu with an accent.
- */
 export const INDIAN_VOICE =
-  "South Indian Telugu film playback singers (Tollywood), native Telugu speakers from Andhra Pradesh and Telangana. " +
-  "Authentic Indian vocal timbre and diction with Carnatic-style gamakas and meends, retroflex consonants (ట, డ, ణ) " +
-  "and long vowels sung the Telugu way. Not a Western, American or European pop voice; no foreign accent on the Telugu words.";
+  "South Indian film playback singers, native Telugu speakers, clear Telugu diction with long vowels held and light " +
+  "gamakas; no foreign accent on the Telugu words";
+
+/** Without this the models tend to recite dense lyrics instead of singing them. */
+const SINGING =
+  "This is a SONG, sung from start to finish, never spoken or recited. Strong simple melody with short phrases, a breath " +
+  "after every line and the last vowel of each line held. The chorus has the biggest, catchiest tune and is sung to exactly " +
+  "the same melody every time it returns. Both verses share one melody. A short instrumental riff opens the song and " +
+  "returns between sections.";
 
 /** Tells the singer how to pronounce mixed-language lyrics. */
 export function languageNote(lyrics: Lyrics, script: Script): string {
@@ -80,14 +82,13 @@ export function languageNote(lyrics: Lyrics, script: Script): string {
 
 export function stylePrompt(style: MusicStyle, langNote = ""): string {
   return [
-    `Vocals: ${INDIAN_VOICE} ${style.vocal}.`,
-    langNote,
-    `Genre: Telugu cinema song (Tollywood), ${style.genre}, Indian film music production.`,
-    `${Math.round(style.tempo_bpm)} BPM.`,
+    `Telugu film song, ${style.genre}, ${Math.round(style.tempo_bpm)} BPM, ${style.mood}.`,
+    `Vocals: ${style.vocal}. ${INDIAN_VOICE}.`,
+    SINGING,
     `Instruments: ${style.instruments.join(", ")}.`,
-    `Mood: ${style.mood}.`,
+    langNote,
     style.description,
-  ].join(" ");
+  ].filter(Boolean).join(" ");
 }
 
 /** Builds the model-specific input. */
@@ -104,7 +105,7 @@ export function buildInput(model: MusicModelId, lyrics: Lyrics, style: MusicStyl
 
   if (model === "fal-ai/lyria3/pro") {
     return {
-      prompt: `${prompt}\n\nSing these exact lyrics in Telugu, following the section order:\n\n${lyricsAsTaggedText(lyrics, script)}`,
+      prompt: `${prompt}\n\nSing exactly these lyrics, in this order. The words in square brackets are section names: do not sing them.\n\n${lyricsAsTaggedText(lyrics, script)}`.slice(0, 5000),
     };
   }
 
@@ -116,7 +117,7 @@ export function buildInput(model: MusicModelId, lyrics: Lyrics, style: MusicStyl
       section_name: `${s.label || s.type} ${i + 1}`.slice(0, 100),
       positive_local_styles:
         s.type === "pallavi"
-          ? ["catchy hook", "full arrangement", "native Telugu playback vocals"]
+          ? ["biggest catchiest melody", "same melody every chorus", "full arrangement", "native Telugu playback vocals"]
           : s.type === "rap"
             ? ["rhythmic rap delivery", "beat-driven"]
             : ["native Telugu playback vocals", "melodic verse"],
@@ -138,7 +139,7 @@ export function buildInput(model: MusicModelId, lyrics: Lyrics, style: MusicStyl
         ...style.instruments.slice(0, 6),
         ...(languageNote(lyrics, script) ? ["English words sung with natural English pronunciation"] : []),
       ],
-      negative_global_styles: ["Western pop vocal", "American accent", "European accent", "English accent on Telugu words", "low quality"],
+      negative_global_styles: ["spoken word", "recitation", "Western pop vocal", "American accent", "European accent", "English accent on Telugu words", "low quality"],
       sections,
     },
     respect_sections_durations: false,

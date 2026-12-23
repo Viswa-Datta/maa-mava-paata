@@ -2,24 +2,26 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ERAS, MIX_LEVELS, SINGERS, SITUATIONS, type Brief, type Hook } from "@/lib/types";
+import { ERAS, MIX_LEVELS, SINGERS, SITUATIONS, type Brief, type ChorusSet } from "@/lib/types";
+import { postNdjson } from "@/lib/ndjson";
 import { LYRIC_VIBES } from "@/lib/modernLife";
 import type { Trend } from "@/lib/trends";
 
-const STEP_ORDER = ["trends", "literature", "concept", "hooks", "draft", "critique", "revise"] as const;
-const STEP_TEXT: Record<(typeof STEP_ORDER)[number], string> = {
+const STEP_TEXT: Record<string, string> = {
   trends: "Checking what's happening this week",
-  literature: "Looking through classical literature for imagery",
-  concept: "Planning the song idea",
-  hooks: "Writing 5 hook options",
-  draft: "Writing the full lyrics around the best hook",
-  critique: "Music-director review: rhyme, meter, originality",
-  revise: "Polishing lines + designing the music",
+  literature: "Looking through classical literature",
+  choruses: "Finding the moment and writing choruses",
+  verses: "Writing the verses around your chorus",
+  reading: "A fresh reader checks that every line makes sense",
+  fixing: "Rewriting the lines that didn't",
+  music: "Designing the music",
 };
 
+/** Small, specific moments. These give far better songs than "make a catchy party anthem". */
 const EXAMPLES = [
+  "She hands him her own wedding invitation and asks him to surely come",
   "Hero returns to his village for the jatara after 10 years; whole village dances with him",
-  "Two techies in Gachibowli falling for each other over late-night office cab rides",
+  "He finally calls her, and her father picks up the phone",
   "Guy waiting on blue ticks from his crush while the whole gang teases him",
   "Telugu girl in the US, first Sankranti away from home, video-calling Amma",
   "Two friends on a Royal Enfield trip from Hyderabad to Araku, talking about dreams",
@@ -50,29 +52,25 @@ export default function CreateForm() {
     mood: "",
     notes: "",
     useLiterature: false,
-    useTrends: true,
+    useTrends: false,
     lyricVibe: "genz",
   });
   const [trends, setTrends] = useState<Trend[] | null>(null);
+  const [loadingTrends, setLoadingTrends] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/trends")
-      .then((r) => (r.ok ? r.json() : { trends: [] }))
-      .then((j) => {
-        if (!cancelled) setTrends(j.trends ?? []);
-      })
-      .catch(() => {
-        if (!cancelled) setTrends([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  // Loaded on request only: each search uses up free Gemini quota that songs need.
+  async function loadTrends() {
+    setLoadingTrends(true);
+    const j = await fetch("/api/trends").then((r) => r.json()).catch(() => ({}));
+    setTrends(j.trends ?? []);
+    setLoadingTrends(false);
+  }
   const [running, setRunning] = useState(false);
-  const [done, setDone] = useState<string[]>([]);
-  const [current, setCurrent] = useState<string | null>(null);
-  const [hooks, setHooks] = useState<Hook[]>([]);
+  const [step, setStep] = useState<string | null>(null);
+  const [set1, setSet1] = useState<ChorusSet | null>(null);
+  const [picked, setPicked] = useState(0);
+  const [text, setText] = useState("");
+  const [rejected, setRejected] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [stepStart, setStepStart] = useState<number | null>(null);
   const [now, setNow] = useState(0);
@@ -86,57 +84,123 @@ export default function CreateForm() {
 
   const set = <K extends keyof Brief>(k: K, v: Brief[K]) => setBrief((b) => ({ ...b, [k]: v }));
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  const chorusText = (i: number, from = set1) => from?.choruses[i]?.lines.map((l) => l.telugu).join("\n") ?? "";
+
+  async function run<T>(url: string, body: unknown): Promise<T | null> {
     setRunning(true);
     setError(null);
-    setDone([]);
-    setHooks([]);
-    setCurrent(null);
+    setStep(null);
+    setStepStart(Date.now());
     try {
-      const res = await fetch("/api/songs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(brief),
+      return await postNdjson<T>(url, body, (s) => {
+        setStep(s);
+        setStepStart(Date.now());
       });
-      if (!res.ok || !res.body) {
-        const j = await res.json().catch(() => ({}));
-        throw new Error(j.error || `Request failed (${res.status})`);
-      }
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buf = "";
-      let prev: string | null = null;
-      for (;;) {
-        const { value, done: end } = await reader.read();
-        if (end) break;
-        buf += decoder.decode(value, { stream: true });
-        let nl;
-        while ((nl = buf.indexOf("\n")) >= 0) {
-          const line = buf.slice(0, nl).trim();
-          buf = buf.slice(nl + 1);
-          if (!line) continue;
-          const ev = JSON.parse(line);
-          if (ev.type === "step") {
-            const finished = prev;
-            if (finished) setDone((d) => [...d, finished]);
-            prev = ev.step;
-            setCurrent(ev.step);
-            setStepStart(Date.now());
-            if (ev.hooks) setHooks(ev.hooks);
-          } else if (ev.type === "done") {
-            router.push(`/songs/${ev.id}`);
-            return;
-          } else if (ev.type === "error") {
-            throw new Error(ev.message);
-          }
-        }
-      }
-      throw new Error("The connection ended before the song was finished.");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
-      setRunning(false);
+      return null;
     }
+  }
+
+  async function getChoruses(avoid: string[]) {
+    const out = await run<ChorusSet>("/api/songs/choruses", { brief, avoid });
+    setRunning(false);
+    if (!out) return;
+    const next = { scene: out.scene, choruses: out.choruses };
+    setRejected(avoid);
+    setSet1(next);
+    setPicked(0);
+    setText(chorusText(0, next));
+  }
+
+  async function writeSong() {
+    if (!set1) return;
+    const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+    const changed = lines.join("\n") !== chorusText(picked);
+    const out = await run<{ id: string }>("/api/songs", {
+      brief,
+      scene: set1.scene,
+      chorus: set1.choruses[picked],
+      edited: changed ? lines : undefined,
+      options: set1.choruses,
+    });
+    if (out) router.push(`/songs/${out.id}`);
+    else setRunning(false);
+  }
+
+  const progress = running && (
+    <p className="rounded-lg bg-cream p-3 text-sm text-maroon" role="status">
+      <span className="mr-2 inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-saffron" />
+      {step ? STEP_TEXT[step] ?? step : "Starting"}…
+      {stepStart && now > stepStart && <span className="text-ink/50"> {Math.floor((now - stepStart) / 1000)}s</span>}
+    </p>
+  );
+  const problem = error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>;
+
+  if (set1) {
+    return (
+      <div className="space-y-5">
+        <div className="card">
+          <div className="flex items-start justify-between gap-4">
+            <h2 className="font-semibold text-maroon">The moment</h2>
+            <button className="text-sm font-semibold text-maroon/70 hover:text-maroon" disabled={running} onClick={() => setSet1(null)}>
+              Back to the form
+            </button>
+          </div>
+          <p className="font-telugu mt-2 leading-relaxed">{set1.scene.story_telugu}</p>
+          <p className="mt-1 text-sm text-ink/60">{set1.scene.story_english}</p>
+        </div>
+
+        <div>
+          <h2 className="text-lg font-bold text-maroon">Which chorus would you sing?</h2>
+          <p className="text-sm text-ink/70">Read them aloud. Your ear for Telugu is better than any AI score.</p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {set1.choruses.map((c, i) => (
+            <button
+              key={i}
+              type="button"
+              aria-pressed={i === picked}
+              disabled={running}
+              onClick={() => {
+                setPicked(i);
+                setText(chorusText(i));
+              }}
+              className={`card text-left ${i === picked ? "ring-2 ring-saffron" : "hover:border-saffron"}`}
+            >
+              {c.lines.map((l, li) => (
+                <span key={li} className="font-telugu block text-lg leading-relaxed">{l.telugu}</span>
+              ))}
+              <span className="mt-2 block text-xs text-ink/60">{c.lines.map((l) => l.meaning).join(" / ")}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="card space-y-3">
+          <label className="label" htmlFor="chorus">Your chorus (change any word you like)</label>
+          <textarea id="chorus" className="field font-telugu min-h-32 text-lg" value={text} onChange={(e) => setText(e.target.value)} disabled={running} />
+          <div className="flex flex-wrap gap-3">
+            <button className="btn-primary text-base" disabled={running || !text.trim()} onClick={writeSong}>
+              Write the song around this
+            </button>
+            <button
+              className="btn-ghost"
+              disabled={running}
+              onClick={() => getChoruses([...rejected, ...set1.choruses.map((c) => c.lines[0]?.telugu ?? "")].slice(-30))}
+            >
+              None of these, try again
+            </button>
+          </div>
+          {progress}
+          {problem}
+        </div>
+      </div>
+    );
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    await getChoruses([]);
   }
 
   return (
@@ -148,10 +212,13 @@ export default function CreateForm() {
             className="field min-h-28"
             required
             minLength={3}
-            placeholder="What's happening in the scene? Who sings to whom, and why?"
+            placeholder="One small moment. Who sings to whom, and what just happened?"
             value={brief.theme}
             onChange={(e) => set("theme", e.target.value)}
           />
+          <p className="mt-1 text-xs text-ink/60">
+            A real moment (&ldquo;she caught me staring at her in class&rdquo;) works much better than &ldquo;make a catchy viral song&rdquo;.
+          </p>
           <div className="mt-2 flex flex-wrap gap-2">
             {EXAMPLES.map((ex) => (
               <button
@@ -191,37 +258,19 @@ export default function CreateForm() {
           Also borrow classical imagery (Annamayya, Vemana, Tyagaraja…)
         </label>
         <button className="btn-primary w-full text-base" disabled={running || brief.theme.trim().length < 3}>
-          {running ? "Writing your song…" : "Write my song"}
+          Show me choruses
         </button>
-        {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        {progress}
+        {problem}
       </form>
 
       <aside className="card h-fit">
-        <h2 className="font-semibold text-maroon">How it&apos;s written</h2>
-        <ol className="mt-3 space-y-2 text-sm">
-          {STEP_ORDER.filter(
-            (s) =>
-              (s !== "literature" || brief.useLiterature) &&
-              (s !== "trends" || (brief.useTrends && brief.lyricVibe !== "timeless")),
-          ).map((s) => {
-            const isDone = done.includes(s);
-            const isNow = current === s && !isDone;
-            return (
-              <li key={s} className="flex items-start gap-2">
-                <span
-                  className={`mt-0.5 h-4 w-4 shrink-0 rounded-full border ${
-                    isDone ? "border-green-600 bg-green-600" : isNow ? "animate-pulse border-saffron bg-saffron" : "border-maroon/30"
-                  }`}
-                />
-                <span className={isNow ? "font-semibold" : isDone ? "text-ink/60" : "text-ink/80"}>
-                  {STEP_TEXT[s]}
-                  {isNow && running && stepStart && now > stepStart && (
-                    <span className="ml-1 font-normal text-ink/50">· {Math.floor((now - stepStart) / 1000)}s</span>
-                  )}
-                </span>
-              </li>
-            );
-          })}
+        <h2 className="font-semibold text-maroon">How it works</h2>
+        <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-ink/80">
+          <li>You describe a moment.</li>
+          <li>You pick the chorus you&apos;d sing, or change it.</li>
+          <li>The verses are written around it, and a fresh reader checks that every line makes sense.</li>
+          <li>You generate the audio.</li>
         </ol>
         {trends && trends.length > 0 && (
           <div className="mt-4 border-t border-maroon/10 pt-3">
@@ -244,19 +293,10 @@ export default function CreateForm() {
             </ul>
           </div>
         )}
-        {trends === null && <p className="mt-4 text-xs text-ink/40">Loading this week&apos;s trends…</p>}
-        {hooks.length > 0 && (
-          <div className="mt-4 border-t border-maroon/10 pt-3">
-            <p className="label">Hook options (best first)</p>
-            <ul className="space-y-1">
-              {hooks.map((h, i) => (
-                <li key={i} className={`font-telugu text-sm ${i === 0 ? "font-bold text-maroon" : "text-ink/60"}`}>
-                  {i === 0 ? "★ " : ""}
-                  {h.telugu}
-                </li>
-              ))}
-            </ul>
-          </div>
+        {!trends?.length && (
+          <button type="button" onClick={loadTrends} disabled={loadingTrends} className="btn-ghost mt-4 w-full">
+            {loadingTrends ? "Searching…" : trends ? "Nothing found, search again" : "Ideas from this week"}
+          </button>
         )}
       </aside>
     </div>

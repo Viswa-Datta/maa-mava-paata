@@ -46,46 +46,62 @@ export const BriefSchema = z.object({
   mood: z.string().max(200).optional().default(""),
   notes: z.string().max(800).optional().default(""),
   useLiterature: z.boolean().optional().default(false),
-  useTrends: z.boolean().optional().default(true),
+  useTrends: z.boolean().optional().default(false),
   lyricVibe: z.enum(["genz", "millennial", "timeless"]).optional().default("genz"),
 });
 export type Brief = z.infer<typeof BriefSchema>;
 
 // ---------- Model outputs ----------
-export const ConceptSchema = z.object({
-  working_title: z.string(),
-  central_image: z.string(),
-  emotion_arc: z.string(),
-  hook_idea: z.string(),
-  story_beats: z.array(z.string()),
-  story_spine: z.string(),
-  section_plan: z.array(
-    z.object({
-      section_id: z.string(),
-      purpose: z.string(),
-      what_happens: z.string(),
-      emotion: z.string(),
-      key_image: z.string(),
-      link_from_previous: z.string(),
-    }),
-  ),
-  vocabulary_palette: z.array(z.string()),
-  modern_details: z.array(z.string()),
-  trends_used: z.array(z.string()),
-});
-export type Concept = z.infer<typeof ConceptSchema>;
+/** Song plan. Old songs carry other fields too, so everything read by the UI is optional. */
+export type Concept = {
+  story_spine?: string;
+  scene_telugu?: string;
+};
 
-export const HookSchema = z.object({
+/** Older songs only: short hook ideas. */
+export type Hook = { telugu: string; roman: string; why: string };
+
+/** A line as the lyricist returns it; syllables are counted in code, not guessed. */
+export const DraftLineSchema = z.object({
+  singer: z.enum(["M", "F", "Both"]),
   telugu: z.string(),
   roman: z.string(),
-  why: z.string(),
-  catchy: z.number(),
-  singable: z.number(),
-  repeatable: z.number(),
-  fresh: z.number(),
+  meaning: z.string(),
 });
-export const HooksSchema = z.object({ hooks: z.array(HookSchema) });
-export type Hook = z.infer<typeof HookSchema>;
+export type DraftLine = z.infer<typeof DraftLineSchema>;
+
+export const SceneSchema = z.object({
+  story_english: z.string(),
+  story_telugu: z.string(),
+});
+export type Scene = z.infer<typeof SceneSchema>;
+
+export const ChorusSchema = z.object({ idea: z.string(), lines: z.array(DraftLineSchema) });
+export type Chorus = z.infer<typeof ChorusSchema>;
+export const ChorusSetSchema = z.object({ scene: SceneSchema, choruses: z.array(ChorusSchema) });
+export type ChorusSet = z.infer<typeof ChorusSetSchema>;
+
+export const VersesSchema = z.object({
+  title: z.string(),
+  title_roman: z.string(),
+  verse1: z.array(DraftLineSchema),
+  lead_in: z.array(DraftLineSchema),
+  verse2: z.array(DraftLineSchema),
+  ending: z.array(DraftLineSchema),
+});
+
+/** What an independent reader, shown only the Telugu, understands. */
+export const ReaderSchema = z.object({
+  lines: z.array(
+    z.object({ n: z.number(), literal_english: z.string(), ok: z.boolean(), problem: z.string() }),
+  ),
+  what_the_song_says: z.string(),
+});
+
+export const RepairSchema = z.object({
+  fixes: z.array(DraftLineSchema.extend({ n: z.number() })),
+});
+export const DraftLinesSchema = z.object({ lines: z.array(DraftLineSchema) });
 
 export const LineSchema = z.object({
   telugu: z.string(),
@@ -113,32 +129,13 @@ export const LyricsSchema = z.object({
 });
 export type Lyrics = z.infer<typeof LyricsSchema>;
 
-export const CritiqueSchema = z.object({
-  scores: z.object({
-    hook_strength: z.number(),
-    prasa_rhyme: z.number(),
-    singability: z.number(),
-    natural_telugu: z.number(),
-    meter_consistency: z.number(),
-    theme_unity: z.number(),
-    code_mix_placement: z.number(),
-    originality: z.number(),
-    relatability: z.number(),
-    flow_coherence: z.number(),
-  }),
-  sounds_like_existing_song: z.boolean(),
-  similarity_note: z.string(),
-  weak_lines: z.array(
-    z.object({
-      section_id: z.string(),
-      line_index: z.number(),
-      problem: z.string(),
-      fix_hint: z.string(),
-    }),
-  ),
-  overall_note: z.string(),
-});
-export type Critique = z.infer<typeof CritiqueSchema>;
+/** The reader's report. Songs from before this version hold self-scores instead, which are ignored. */
+export type Critique = {
+  checked?: boolean;
+  reader_summary?: string;
+  open_problems?: { line: string; problem: string }[];
+  fixed_count?: number;
+};
 
 export const MusicStyleSchema = z.object({
   genre: z.string(),
@@ -150,12 +147,6 @@ export const MusicStyleSchema = z.object({
 });
 export type MusicStyle = z.infer<typeof MusicStyleSchema>;
 
-export const RevisionSchema = z.object({
-  lyrics: LyricsSchema,
-  music_style: MusicStyleSchema,
-  changes_made: z.array(z.string()),
-});
-
 export const SectionRewriteSchema = z.object({ section: SectionSchema });
 
 export type SongRow = {
@@ -164,7 +155,7 @@ export type SongRow = {
   title: string;
   brief: Brief;
   concept: Concept | null;
-  hook_options: Hook[] | null;
+  hook_options: (Hook | Chorus)[] | null;
   lyrics: Lyrics;
   critique: Critique | null;
   music_style: MusicStyle | null;

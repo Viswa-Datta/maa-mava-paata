@@ -23,7 +23,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/songs/[id]/rege
   try {
     const section = await rewriteSection({
       brief: BriefSchema.parse(song.brief), // fills defaults for songs made before new fields
-      concept: song.concept,
+      story: song.concept?.story_spine,
       lyrics: song.lyrics,
       sectionId: parsed.data.sectionId,
       instruction: parsed.data.instruction,
