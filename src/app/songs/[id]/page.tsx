@@ -19,6 +19,22 @@ async function SongView({ params }: { params: Promise<{ id: string }> }) {
       <SongEditor initial={song} />
       <div className="space-y-6">
         <AudioPanel songId={song.id} models={models} />
+        {song.concept?.story_spine && (
+          <div className="card text-sm">
+            <h2 className="font-semibold text-maroon">The story</h2>
+            <p className="mt-2 text-ink/70">{song.concept.story_spine}</p>
+            {song.concept.section_plan?.length ? (
+              <ol className="mt-3 space-y-1.5">
+                {song.concept.section_plan.map((p, i) => (
+                  <li key={i} className="text-ink/70">
+                    <b className="text-maroon">{p.section_id}</b> — {p.what_happens}
+                    <span className="text-ink/45"> ({p.emotion})</span>
+                  </li>
+                ))}
+              </ol>
+            ) : null}
+          </div>
+        )}
         {song.music_style && (
           <div className="card text-sm">
             <h2 className="font-semibold text-maroon">Music design</h2>

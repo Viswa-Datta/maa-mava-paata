@@ -61,6 +61,11 @@ Return a concept: a working title (Telugu), ONE central image the whole song orb
 the emotion arc (start → end), the hook idea in English, 3–5 story beats
 (pallavi + each charanam), and a palette of 10–15 fresh Telugu words/phrases that fit
 the metaphor world (no clichés like plain "అందం", "ప్రేమ" unless paired freshly).
+Also give story_spine: 2–3 sentences of the full narrative (who, situation, what changes from
+first to last pallavi). Then section_plan: one entry per section in singing order (ids: "I"
+optional intro, "P" pallavi, "A" optional anupallavi, "C1", "C2", "R" optional rap, "O" optional
+outro) with its purpose, what_happens, emotion, key_image and link_from_previous (how it
+continues from the section before and leads into the next).
 Also list modern_details: 3–6 concrete present-day details the song will live in
 (empty if the vibe is timeless or devotional), and trends_used: the titles of any
 trend-radar items you chose (0–2; empty if none truly fit).`,
@@ -90,7 +95,10 @@ Score each honestly 1–10 for catchy, singable, repeatable, fresh, and say why 
     system: RULEBOOK,
     schema: LyricsSchema,
     temperature: 0.95,
-    prompt: `Write the complete song.
+    prompt: `Write the complete song. Follow the story spine and section plan EXACTLY: each section does its
+planned job, each line follows from the previous line, the recurring motif returns, and every
+charanam's last line leads back into the pallavi hook. Before finalizing, read the song top to
+bottom as one story; rewrite any line that feels random or could be swapped with another.
 
 Concept: ${JSON.stringify(concept)}
 Chosen hook (must appear in the pallavi, ideally as its first or last line): ${best.telugu} (${best.roman})
@@ -128,7 +136,10 @@ ${JSON.stringify(draft)}
 
 Score 1–10 for each dimension (relatability = would today's listener feel "this is my life", judged against the lyric vibe). Set sounds_like_existing_song=true if ANY line or the hook
 closely resembles a known Telugu (or Hindi/Tamil) film song, and explain in similarity_note.
-List the weakest lines (up to 8) with section_id, 0-based line_index, the problem and a fix hint.`,
+flow_coherence = does it tell ONE connected story, with each line following from the one before and
+each section doing a clear job? Be strict: any line that feels random, disconnected, rhyme-filler,
+or that breaks point of view must be listed as a weak line with problem starting "DISCONNECTED:".
+List the weakest lines (up to 10) with section_id, 0-based line_index, the problem and a fix hint.`,
   });
 
   // 5. Revise + music design
@@ -139,6 +150,10 @@ List the weakest lines (up to 8) with section_id, 0-based line_index, the proble
     temperature: 0.8,
     prompt: `Revise the song using the music director's notes. Keep what works (especially a strong hook),
 fix every weak line, replace anything that resembles an existing song, keep the same section ids.
+Fix every "DISCONNECTED" line first: rewrite it so it follows from the line before and leads into
+the next, inside the story spine. Then read the whole song once more as one continuous story.
+Story spine: ${concept.story_spine}
+Section plan: ${JSON.stringify(concept.section_plan)}
 
 Brief:
 ${briefText}
@@ -195,6 +210,7 @@ ${JSON.stringify(lyrics)}`,
 /** Rewrites one section, keeping the rest of the song in mind. */
 export async function rewriteSection(opts: {
   brief: Brief;
+  concept?: Partial<Concept> | null;
   lyrics: Lyrics;
   sectionId: string;
   instruction?: string;
@@ -212,9 +228,14 @@ Brief:
 ${describeBrief(opts.brief)}
 Language-mix rule: ${MIX_RULE[opts.brief.mix]}
 ${modernPalette(opts.brief)}
+${opts.concept?.story_spine ? `Story spine: ${opts.concept.story_spine}` : ""}
+${opts.concept?.section_plan ? `Section plan: ${JSON.stringify(opts.concept.section_plan)}` : ""}
 
 Rewrite ONLY section "${target.id}" (${target.label}). Keep its id and type, keep a similar
 number of lines and syllable counts so it fits the same tune, keep rhyme with the rest of the song.
+It must stay connected: continue the story from the section sung before it, lead into the one
+after it (charanams must lead back into the pallavi hook), keep the same point of view, metaphor
+world and recurring motif, and make every line follow from the one before.
 ${target.type === "pallavi" ? "This is the pallavi: keep a strong, repeatable hook." : ""}
 ${opts.instruction ? `User's instruction: ${opts.instruction}` : "Make it fresher and catchier."}`,
   });
