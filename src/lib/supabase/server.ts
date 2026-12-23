@@ -1,7 +1,10 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { io } from "next/cache";
 
 export async function createClient() {
+  // Supabase reads the clock (session expiry); tell Next.js this is request-time work.
+  await io();
   const cookieStore = await cookies();
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
