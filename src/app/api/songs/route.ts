@@ -42,7 +42,9 @@ export async function POST(req: Request) {
         }
         const inspiration = parts.filter(Boolean).join("\n\n");
 
+        const t0 = Date.now();
         const result = await runPipeline(brief, inspiration, (step, data) => {
+          console.log(`[song] step: ${step} (+${Math.round((Date.now() - t0) / 1000)}s)`);
           if (step === "draft" && data && typeof data === "object" && "hooks" in data) {
             send({ type: "step", step, hooks: (data as { hooks: unknown }).hooks });
           } else send({ type: "step", step });

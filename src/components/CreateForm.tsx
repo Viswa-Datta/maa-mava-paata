@@ -74,6 +74,15 @@ export default function CreateForm() {
   const [current, setCurrent] = useState<string | null>(null);
   const [hooks, setHooks] = useState<Hook[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [stepStart, setStepStart] = useState<number | null>(null);
+  const [now, setNow] = useState(0);
+
+  // Tick once a second while writing, to show how long the current step has taken.
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [running]);
 
   const set = <K extends keyof Brief>(k: K, v: Brief[K]) => setBrief((b) => ({ ...b, [k]: v }));
 
@@ -113,6 +122,7 @@ export default function CreateForm() {
             if (finished) setDone((d) => [...d, finished]);
             prev = ev.step;
             setCurrent(ev.step);
+            setStepStart(Date.now());
             if (ev.hooks) setHooks(ev.hooks);
           } else if (ev.type === "done") {
             router.push(`/songs/${ev.id}`);
@@ -203,7 +213,12 @@ export default function CreateForm() {
                     isDone ? "border-green-600 bg-green-600" : isNow ? "animate-pulse border-saffron bg-saffron" : "border-maroon/30"
                   }`}
                 />
-                <span className={isNow ? "font-semibold" : isDone ? "text-ink/60" : "text-ink/80"}>{STEP_TEXT[s]}</span>
+                <span className={isNow ? "font-semibold" : isDone ? "text-ink/60" : "text-ink/80"}>
+                  {STEP_TEXT[s]}
+                  {isNow && running && stepStart && now > stepStart && (
+                    <span className="ml-1 font-normal text-ink/50">· {Math.floor((now - stepStart) / 1000)}s</span>
+                  )}
+                </span>
               </li>
             );
           })}

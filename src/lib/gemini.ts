@@ -40,6 +40,14 @@ const MODEL_CHAIN = [
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Max time for one Gemini request before giving up on it (default 90s). */
+const TIMEOUT_MS = Number(process.env.GEMINI_TIMEOUT_MS || 90_000);
+
+function isTimeout(e: unknown): boolean {
+  const name = (e as { name?: string })?.name;
+  return name === "TimeoutError" || name === "AbortError" || /aborted|timed? ?out/i.test(String(e));
+}
+
 function statusOf(e: unknown): number | undefined {
   const s = (e as { status?: unknown })?.status;
   if (typeof s === "number") return s;
@@ -48,6 +56,7 @@ function statusOf(e: unknown): number | undefined {
 }
 
 function friendly(e: unknown): string {
+  if (isTimeout(e)) return `Gemini didn't answer within ${Math.round(TIMEOUT_MS / 1000)}s (all models). Please try again.`;
   const s = statusOf(e);
   if (s === 503) return "Gemini is overloaded right now (all models busy). Please try again in a minute.";
   if (s === 429) return "Gemini rate limit reached (free-tier quota). Wait a minute or check your quota in AI Studio.";
@@ -69,6 +78,7 @@ export async function generateJSON<T extends z.ZodType>(opts: {
   for (const model of MODEL_CHAIN) {
     // Per model: up to 3 tries with backoff for busy/rate-limit, 1 extra for bad JSON.
     for (let attempt = 0; attempt < 3; attempt++) {
+      const started = Date.now();
       try {
         const res = await ai().models.generateContent({
           model,
@@ -78,12 +88,20 @@ export async function generateJSON<T extends z.ZodType>(opts: {
             temperature: opts.temperature ?? 0.9,
             responseMimeType: "application/json",
             responseJsonSchema: jsonSchema,
+            abortSignal: AbortSignal.timeout(TIMEOUT_MS),
           },
         });
+        console.log(`[gemini] ${model} answered in ${Math.round((Date.now() - started) / 1000)}s`);
         return opts.schema.parse(JSON.parse(res.text ?? ""));
       } catch (e) {
         lastErr = e;
+        if (isTimeout(e)) {
+          console.warn(`[gemini] ${model} timed out after ${Math.round(TIMEOUT_MS / 1000)}s, trying next model`);
+          mainErr ??= e;
+          break; // a hung model rarely recovers on retry → next model
+        }
         const s = statusOf(e);
+        console.warn(`[gemini] ${model} error ${s ?? ""}`);
         if (s !== 404 && s !== 400 && mainErr === undefined) mainErr = e;
         if (s === 404 || s === 400) {
           console.warn(`[gemini] model ${model} unavailable, trying next`);
@@ -114,7 +132,7 @@ export async function generateGrounded(prompt: string): Promise<{ text: string; 
         const res = await ai().models.generateContent({
           model,
           contents: prompt,
-          config: { tools: [{ googleSearch: {} }], temperature: 0.7 },
+          config: { tools: [{ googleSearch: {} }], temperature: 0.7, abortSignal: AbortSignal.timeout(45_000) },
         });
         const chunks = res.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
         const sources = chunks
@@ -123,6 +141,10 @@ export async function generateGrounded(prompt: string): Promise<{ text: string; 
         return { text: res.text ?? "", sources };
       } catch (e) {
         lastErr = e;
+        if (isTimeout(e)) {
+          mainErr ??= e;
+          break;
+        }
         const s = statusOf(e);
         if (s !== 404 && s !== 400 && mainErr === undefined) mainErr = e;
         if (s === 404 || s === 400) break;
