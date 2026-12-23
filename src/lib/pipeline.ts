@@ -146,7 +146,7 @@ Review notes:
 ${JSON.stringify(critique)}
 
 Also design the music: genre, tempo_bpm, instruments (6–10, use Indian instruments where fitting),
-vocal description (gender, tone), mood, and a one-paragraph English production description
+vocal description (gender, tone, written as Indian Telugu film playback singers, e.g. "soft melodious male Telugu playback voice and bright female Telugu playback voice"), mood, and a one-paragraph English production description
 suitable for an AI music model (no artist or film names).`,
   });
 

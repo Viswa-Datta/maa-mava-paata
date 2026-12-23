@@ -52,12 +52,21 @@ export function lyricsAsTaggedText(lyrics: Lyrics, script: Script): string {
     .join("\n\n");
 }
 
+/**
+ * The voice description goes FIRST: music models weight the start of the prompt most,
+ * and without it they default to a Western pop voice singing Telugu with an accent.
+ */
+export const INDIAN_VOICE =
+  "South Indian Telugu film playback singers (Tollywood), native Telugu speakers from Andhra Pradesh and Telangana. " +
+  "Authentic Indian vocal timbre and diction with Carnatic-style gamakas and meends, retroflex consonants (ట, డ, ణ) " +
+  "and long vowels sung the Telugu way. Not a Western, American or European pop voice; no English accent.";
+
 export function stylePrompt(style: MusicStyle): string {
   return [
-    `Telugu film song. ${style.genre}.`,
+    `Vocals: ${INDIAN_VOICE} ${style.vocal}.`,
+    `Genre: Telugu cinema song (Tollywood), ${style.genre}, Indian film music production.`,
     `${Math.round(style.tempo_bpm)} BPM.`,
     `Instruments: ${style.instruments.join(", ")}.`,
-    `Vocals: ${style.vocal}, sung in clear native Telugu pronunciation.`,
     `Mood: ${style.mood}.`,
     style.description,
   ].join(" ");
@@ -89,10 +98,10 @@ export function buildInput(model: MusicModelId, lyrics: Lyrics, style: MusicStyl
       section_name: `${s.label || s.type} ${i + 1}`.slice(0, 100),
       positive_local_styles:
         s.type === "pallavi"
-          ? ["catchy hook", "full arrangement", "Telugu vocals"]
+          ? ["catchy hook", "full arrangement", "native Telugu playback vocals"]
           : s.type === "rap"
             ? ["rhythmic rap delivery", "beat-driven"]
-            : ["Telugu vocals", "melodic verse"],
+            : ["native Telugu playback vocals", "melodic verse"],
       negative_local_styles: [],
       duration_ms: Math.min(120000, Math.max(3000, est)),
       lines,
@@ -101,14 +110,16 @@ export function buildInput(model: MusicModelId, lyrics: Lyrics, style: MusicStyl
   return {
     composition_plan: {
       positive_global_styles: [
-        "Telugu film song",
+        "Telugu film song (Tollywood)",
+        "South Indian Telugu playback singer, native Telugu pronunciation",
+        "Indian vocal ornaments (gamakas)",
         style.genre,
         `${Math.round(style.tempo_bpm)} BPM`,
         style.vocal,
         style.mood,
         ...style.instruments.slice(0, 6),
       ],
-      negative_global_styles: ["English accent on Telugu words", "low quality"],
+      negative_global_styles: ["Western pop vocal", "American accent", "European accent", "English accent on Telugu words", "low quality"],
       sections,
     },
     respect_sections_durations: false,
