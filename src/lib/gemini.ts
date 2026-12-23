@@ -38,10 +38,19 @@ const MODEL_CHAIN = [
     .filter(Boolean),
 ].filter((m, i, all) => all.indexOf(m) === i);
 
+/**
+ * Stronger models for the actual songwriting, tried before MODEL_CHAIN. All have a free
+ * tier. Override with GEMINI_WRITER_MODELS (comma-separated).
+ */
+export const WRITER_MODELS = (process.env.GEMINI_WRITER_MODELS || "gemini-helium,gemini-4-hydrogen,gemini-3.8-flash")
+  .split(",")
+  .map((m) => m.trim())
+  .filter(Boolean);
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Max time for one Gemini request before giving up on it (default 90s). */
-const TIMEOUT_MS = Number(process.env.GEMINI_TIMEOUT_MS || 90_000);
+/** Max time for one Gemini request before giving up on it (default 120s). */
+const TIMEOUT_MS = Number(process.env.GEMINI_TIMEOUT_MS || 120_000);
 
 function isTimeout(e: unknown): boolean {
   const name = (e as { name?: string })?.name;
@@ -70,14 +79,17 @@ export async function generateJSON<T extends z.ZodType>(opts: {
   prompt: string;
   schema: T;
   temperature?: number;
+  /** Models to try first; MODEL_CHAIN stays as the safety net. */
+  models?: string[];
 }): Promise<z.infer<T>> {
   const jsonSchema = cleanSchema(z.toJSONSchema(opts.schema));
   let lastErr: unknown;
   // The most useful error to show: a busy/limit error beats "model not found" from a backup.
   let mainErr: unknown;
-  for (const model of MODEL_CHAIN) {
-    // Per model: up to 3 tries with backoff for busy/rate-limit, 1 extra for bad JSON.
-    for (let attempt = 0; attempt < 3; attempt++) {
+  const chain = [...(opts.models ?? []), ...MODEL_CHAIN].filter((m, i, all) => all.indexOf(m) === i);
+  for (const model of chain) {
+    // Per model: up to 2 tries, for a busy model or bad JSON.
+    for (let attempt = 0; attempt < 2; attempt++) {
       const started = Date.now();
       try {
         const res = await ai().models.generateContent({
@@ -109,7 +121,9 @@ export async function generateJSON<T extends z.ZodType>(opts: {
         }
         if (s === 401 || s === 403) throw new Error(friendly(e)); // key problem: don't retry
         if (s === 503 || s === 429 || s === 500) {
-          if (attempt < 2) await sleep(1500 * (attempt + 1) + Math.random() * 500);
+          // Busy: one quick retry, then move on. Waiting longer on one model just stalls the song.
+          if (attempt >= 1) break;
+          await sleep(1500 * (attempt + 1) + Math.random() * 500);
           continue;
         }
         if (attempt >= 1) break; // invalid JSON twice → try next model
